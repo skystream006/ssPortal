@@ -117,9 +117,21 @@ Use **Recover account** on the sign-in screen and create a replacement passkey. 
 
 The HTTPS Compose override sets `PASSKEY_ORIGIN` to `https://<PASSKEY_RP_ID>`. When changing a local port, update an explicitly set `PASSKEY_ORIGIN` too. Set `PASSKEY_RP_ID` to the hostname when using a custom origin. A sign-in page opened at a different origin links to the configured address. A hostname change requires enrolling new passkeys at the new hostname, using operator recovery when necessary. Do not copy ssMusic's credentials into this database; they are bound to that application's relying party and user handles.
 
+## Scheduled Operations
+
+ssPortal owns a reusable daily operations scheduler. Its private [operation registry](portal/config/operations.json) contains job IDs, internal HTTP endpoint URLs, and local `hour`/`minute` values. The included `ssacademy-retention` operation runs at 03:00. Other apps can add entries with their own daily times; there is no ssAcademy-specific scheduling code in the portal.
+
+Jobs start with the portal, run without browser/app traffic, and use portal-local calendar time, including daylight-saving changes. Docker defaults to UTC; set the portal service's `TZ` environment variable for another timezone. Requests are authenticated POSTs with a five-second timeout and no redirects. Each job runs independently without overlapping itself. Failures are logged and retried at the next daily run; shutdown cancels timers and active requests.
+
+The portal generates a private 32-byte `operations.key` in the `ssportal_operations_data` volume. It is mounted writable in the portal and read-only in participating apps. Jobs send its hex encoding in `x-ssportal-operation-key`; app handlers must validate that key before performing work, return a successful HTTP status on completion, and report failures with a non-success status. ssAcademy's `/ssacademy/internal/operations/retention` handler is blocked by the public gateway and does not accept browser sessions or device tokens.
+
+To add an app operation, implement a private authenticated handler, give that service a read-only mount of `operations_data` at `/app/operations` with `OPERATIONS_KEY_PATH=/app/operations/operations.key`, and add its internal URL/time to the registry. Block the handler's path at the public gateway. Restart the portal after registry changes. The registry is operator-controlled configuration, not a public API or browser-managed schedule.
+
+`OPERATIONS_CONFIG` overrides the registry path; `OPERATIONS_KEY_PATH` overrides the key path (Docker: `/app/operations/operations.key`). Local development defaults to `portal/data/operations.key`; both processes must use the same file. Back up the operations volume and keep the key out of source control and logs. Do not reuse the authentication database's separate sync-delivery key.
+
 ## ssAcademy Collections
 
-Open ssAcademy from Applications to import and view collection data exported by the Android app. Parsed balances and animation identifiers are stored as database rows, not export files. The list shows the last edit time, falling back to the import date for unchanged records. Members see and can delete their own imports; administrators always see all records, can delete any record, and can choose **Edit values** to adjust reward balances and animation IDs with revision checks. Device syncs replace the latest record for the same owner and source instead of creating a new snapshot; manual imports and existing historical records are preserved.
+Open ssAcademy from Applications to import and view collection data exported by the Android app. Parsed balances and animation identifiers are stored as database rows, not export files. The list shows the last edit time, falling back to the import date for unchanged records. Members see and can delete their own imports; administrators always see all records, can delete any record, and can choose **Edit values** to adjust reward balances and animation IDs with revision checks. Device syncs replace the latest record for the same owner and source instead of creating a new snapshot. Retention always preserves the latest record for each owner/source. Older snapshots and revision audit history expire after seven days; ssPortal schedules cleanup daily at 03:00 in the portal's local timezone (UTC by default in Docker). ssAcademy also cleans up on startup and record access.
 
 For mobile syncs, the app identifies its registration using `student` and its private per-installation `fingerprintToken` at `POST /ssacademy/api/devices/register`. The student does not need a portal account. An administrator approves the request in **ssAcademy > Sync Tokens > App approvals**; the device receives a separate bearer secret once in its next status response, without administrator display or manual transfer. That secret authorizes uploads and `GET /ssacademy/api/imports/:id` downloads of owned imports for 90 days. The private identifier pair authorizes one-time credential delivery, not sync requests. Bearer authentication uses stored hashes; pending delivery uses a nonce and a private key stored beside the auth database, which must be included in backups. **Generate bearer token** replaces a lost or expired credential without changing ownership. Previously approved registrations need a new bearer secret; their registrations and imports are preserved. Accountless registrations have isolated import ownership; administrators automatically see their imports.
 
@@ -239,6 +251,7 @@ Persistent volumes:
 | `ssportal_gateway_data` | Caddy certificates and other state |
 | `ssportal_gateway_config` | Caddy runtime state |
 | `ssportal_portal_data` | Portal users, passkey public keys, sessions, challenges, setup/recovery token hashes |
+| `ssportal_operations_data` | Private service-to-service operation authentication key |
 | `ssportal_ssacademy_data` | Parsed ssAcademy imports, normalized values, revisions, and edit metadata |
 
 Ordinary `docker compose down` preserves data. **Do not run `docker compose down -v` unless you intend to erase the volumes.**

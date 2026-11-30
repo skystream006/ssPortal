@@ -56,13 +56,16 @@ services:
       PORT: 3000
       NODE_ENV: production
       AUTH_DB_PATH: /app/data/auth.sqlite
+      OPERATIONS_KEY_PATH: /app/operations/operations.key
       PASSKEY_ORIGIN: "${PASSKEY_ORIGIN:-https://${PASSKEY_RP_ID:-localhost}:${HTTPS_WEB_PORT:-4125}}"
       PASSKEY_RP_ID: "${PASSKEY_RP_ID:-}"
       ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
       SESSION_DAYS: "${SESSION_DAYS:-30}"
     volumes:
       - ./portal/config/apps.json:/app/config/apps.json:ro
+      - ./portal/config/operations.json:/app/config/operations.json:ro
       - portal_data:/app/data
+      - operations_data:/app/operations
     read_only: true
     tmpfs:
       - /tmp
@@ -94,11 +97,13 @@ services:
       PORT: 3100
       ACADEMY_DB_PATH: /app/data/academy.sqlite
       PORTAL_INTERNAL_URL: http://portal:3000
+      OPERATIONS_KEY_PATH: /app/operations/operations.key
     depends_on:
       portal:
         condition: service_started
     volumes:
       - ssacademy_data:/app/data
+      - operations_data:/app/operations:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -187,6 +192,7 @@ volumes:
   gateway_data:
   gateway_config:
   portal_data:
+  operations_data:
   ssacademy_data:
   grocy_data:
   webtrees_data:

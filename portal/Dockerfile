@@ -3,7 +3,7 @@ WORKDIR /app
 COPY portal/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY portal/ ./
-RUN npm run build && chown -R node:node /app
+RUN npm run build && mkdir -p /app/operations && chown -R node:node /app
 
 FROM node:24-alpine AS dependencies
 WORKDIR /app
@@ -18,7 +18,7 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node portal/server ./server
 COPY --chown=node:node portal/config ./config
 COPY --chown=node:node portal/package.json ./package.json
-RUN mkdir -p /app/data && chown node:node /app/data && chmod 700 /app/data
+RUN mkdir -p /app/data /app/operations && chown node:node /app/data /app/operations && chmod 700 /app/data /app/operations
 USER node
 EXPOSE 3000
 CMD ["node", "server/index.mjs"]

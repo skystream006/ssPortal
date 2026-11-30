@@ -1,0 +1,8 @@
+[
+  {
+    "id": "ssacademy-retention",
+    "url": "http://ssacademy:3100/ssacademy/internal/operations/retention",
+    "hour": 3,
+    "minute": 0
+  }
+]

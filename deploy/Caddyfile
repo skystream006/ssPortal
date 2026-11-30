@@ -44,6 +44,10 @@ http://:80 {
     reverse_proxy webtrees:80
   }
 
+  handle /ssacademy/internal/* {
+    respond "Not found" 404
+  }
+
   handle /ssacademy/* {
     reverse_proxy ssacademy:3100
   }

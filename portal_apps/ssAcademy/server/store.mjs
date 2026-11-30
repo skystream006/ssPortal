@@ -4,6 +4,8 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { inputError, REWARDS, validateExport, validateImport } from './exports.mjs';
 
+const RECORD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
 export function createStore({ path = ':memory:', now = Date.now } = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const database = new DatabaseSync(path);
@@ -37,6 +39,7 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
       previous_sha256 TEXT NOT NULL, current_sha256 TEXT NOT NULL,
       PRIMARY KEY(import_id, revision)
     );
+    CREATE INDEX IF NOT EXISTS import_edits_edited_at ON import_edits(edited_at);
   `);
 
   const columns = new Set(database.prepare("SELECT name FROM pragma_table_info('imports')").all().map((column) => column.name));
@@ -44,6 +47,19 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
     if (!columns.has(name)) database.exec(`ALTER TABLE imports ADD COLUMN ${name} ${type}`);
   }
   database.exec('UPDATE imports SET current_sha256 = sha256 WHERE current_sha256 IS NULL');
+  database.exec('CREATE INDEX IF NOT EXISTS imports_last_changed ON imports(coalesce(updated_at, created_at))');
+  database.exec('CREATE INDEX IF NOT EXISTS imports_owner_source_created ON imports(owner_id, source, created_at DESC, id DESC)');
+
+  function pruneRecords() {
+    const cutoff = now() - RECORD_RETENTION_MS;
+    database.prepare(`DELETE FROM imports WHERE coalesce(updated_at, created_at) < ?
+      AND EXISTS (SELECT 1 FROM imports AS newer
+        WHERE newer.owner_id = imports.owner_id AND newer.source = imports.source
+          AND (newer.created_at > imports.created_at OR (newer.created_at = imports.created_at AND newer.id > imports.id)))`).run(cutoff);
+    database.prepare('DELETE FROM import_edits WHERE edited_at < ?').run(cutoff);
+  }
+
+  pruneRecords();
 
   const summary = `SELECT id, owner_id AS ownerId, coalesce(owner_name, owner_id) AS ownerName,
     source, format, version, current_sha256 AS sha256, sha256 AS importedSha256,
@@ -60,6 +76,7 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
   }
 
   function getImport(ownerId, id, allowAll = false) {
+    pruneRecords();
     const record = database.prepare(`${summary} WHERE (owner_id = ? OR ? = 1) AND id = ?`).get(ownerId, allowAll ? 1 : 0, id);
     if (!record) throw inputError('Import not found.', 404);
     const rewards = database.prepare('SELECT reward_type AS id, whole, fragments FROM reward_balances WHERE import_id = ? ORDER BY reward_type').all(id);
@@ -104,6 +121,7 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
     if (typeof ownerId !== 'string' || !ownerId) throw inputError('An authenticated owner is required.', 401);
     const { source, data } = validateImport(input);
     const digest = createHash('sha256').update(JSON.stringify(data)).digest('hex');
+    pruneRecords();
     return transaction(() => {
       if (sync) {
         const current = database.prepare('SELECT id FROM imports WHERE owner_id = ? AND source = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(ownerId, source);
@@ -129,6 +147,7 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some((key) => !['revision', 'data'].includes(key))
       || !Number.isSafeInteger(input.revision) || input.revision < 1) throw inputError('Provide the current revision and updated collection data.');
     const data = validateExport(input.data);
+    pruneRecords();
     return transaction(() => {
       const previous = getImport(actor.id, id, true);
       if (previous.revision !== input.revision) throw inputError('This collection changed. Close and reopen its details before editing again.', 409);
@@ -142,6 +161,7 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
     if (!Number.isInteger(normalizedPage) || normalizedPage < 1 || normalizedPage > 1_000_000
       || !Number.isInteger(normalizedSize) || normalizedSize < 1 || normalizedSize > 100) throw inputError('Invalid pagination.');
     if (typeof search !== 'string' || search.length > 100 || typeof source !== 'string' || source.length > 80) throw inputError('Invalid filter.');
+    pruneRecords();
     const pattern = `%${search.replaceAll('!', '!!').replaceAll('%', '!%').replaceAll('_', '!_')}%`;
     const where = " WHERE (owner_id = ? OR ? = 1) AND source LIKE ? ESCAPE '!' AND (? = '' OR source = ?)";
     const parameters = [ownerId, allowAll ? 1 : 0, pattern, source, source];
@@ -157,5 +177,5 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
     if (database.prepare('DELETE FROM imports WHERE (owner_id = ? OR ? = 1) AND id = ?').run(ownerId, allowAll ? 1 : 0, id).changes !== 1) throw inputError('Import not found.', 404);
   }
 
-  return { importData, updateImport, listImports, getImport, deleteImport, close: () => database.close() };
+  return { importData, updateImport, listImports, getImport, deleteImport, pruneRecords, close: () => database.close() };
 }

@@ -7,6 +7,7 @@ import { createHealthMonitor } from './health.mjs';
 import { loadApps, publicApp } from './registry.mjs';
 import { createAuthStore } from './auth-store.mjs';
 import { readAuthConfig, registerAuth } from './auth.mjs';
+import { createOperations } from './operations.mjs';
 
 export async function buildApp({
   apps,
@@ -16,9 +17,15 @@ export async function buildApp({
   authStore,
   authConfig = readAuthConfig(),
   webauthn,
+  operations = [],
+  operationKeyPath = process.env.OPERATIONS_KEY_PATH ?? fileURLToPath(new URL('../data/operations.key', import.meta.url)),
+  operationFetchImpl = globalThis.fetch,
 } = {}) {
   const registry = apps ?? await loadApps(process.env.APPS_CONFIG ?? new URL('../config/apps.json', import.meta.url));
   const server = Fastify({ logger, bodyLimit: 65_536, requestTimeout: 10_000, trustProxy: 1, ajv: { customOptions: { removeAdditional: false } } });
+  const scheduler = createOperations({ operations, keyPath: operationKeyPath, logger: server.log, fetchImpl: operationFetchImpl });
+  server.addHook('onReady', async () => scheduler.start());
+  server.addHook('onClose', async () => scheduler.close());
   const store = authStore ?? createAuthStore({
     path: process.env.AUTH_DB_PATH ?? fileURLToPath(new URL('../data/auth.sqlite', import.meta.url)),
     sessionDays: authConfig.sessionDays,

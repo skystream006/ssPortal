@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
@@ -15,6 +16,7 @@ export async function buildApp({
   store = createStore({ path: process.env.ACADEMY_DB_PATH ?? fileURLToPath(new URL('../data/academy.sqlite', import.meta.url)) }),
   portal = createPortalClient(), logger = false,
   staticDir = fileURLToPath(new URL('../public', import.meta.url)),
+  operationKeyPath = process.env.OPERATIONS_KEY_PATH ?? fileURLToPath(new URL('../../../portal/data/operations.key', import.meta.url)),
 } = {}) {
   const server = Fastify({ logger, trustProxy: 1, bodyLimit: MAX_EXPORT_BYTES + 2048, requestTimeout: 15_000, ajv: { customOptions: { removeAdditional: false } } });
   server.decorateRequest('identity', null);
@@ -34,6 +36,16 @@ export async function buildApp({
     return reply.code(status).send({ error: status >= 500 ? 'The service is temporarily unavailable.' : error.message });
   });
   server.get(`${base}/health`, { config: { rateLimit: false } }, async () => ({ status: 'ok' }));
+  server.post(`${base}/internal/operations/retention`, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const credential = request.headers['x-ssportal-operation-key'];
+    if (typeof credential !== 'string' || !/^[a-f0-9]{64}$/.test(credential)) throw inputError('Operation authentication required.', 401);
+    const key = await readFile(operationKeyPath);
+    if (key.length !== 32) throw new Error('The ssPortal operations key must contain exactly 32 bytes.');
+    if (!timingSafeEqual(Buffer.from(credential, 'hex'), key)) throw inputError('Operation authentication required.', 401);
+    store.pruneRecords();
+    return reply.code(204).send();
+  });
 
   const requireSession = (request) => {
     if (request.identity.authType !== 'session') throw inputError('A portal browser session is required for this action.', 403);

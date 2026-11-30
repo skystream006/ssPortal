@@ -95,7 +95,7 @@ test('sync replaces the latest historical snapshot in place and persists across 
     assert.deepEqual(store.getImport('owner-a', historical.id), historical);
     assert.equal(store.listImports('owner-a').total, 2);
     store.close();
-    store = createStore({ path });
+    store = createStore({ path, now: () => ++timestamp });
     assert.deepEqual(store.getImport('owner-a', current.id), result.import);
     assert.equal(store.importData('owner-a', changed, 'Learner', { sync: true }).duplicate, true);
   } finally { store.close(); await rm(directory, { recursive: true, force: true }); }
@@ -208,6 +208,127 @@ test('members, stale revisions, and invalid edit values cannot overwrite data', 
     assert.throws(() => store.updateImport(actor, record.id, { revision: 2, data: changed }), { statusCode: 400 });
     assert.equal(store.getImport('member', record.id).revision, 2);
     assert.equal(store.getImport('member', record.id).rewards.find((reward) => reward.id === 'LOLLIPOP').fragments, 2);
+  } finally { store.close(); }
+});
+
+test('latest records survive seven-day cleanup while revision history expires', () => {
+  let timestamp = 1_000;
+  const store = createStore({ now: () => timestamp });
+  const actor = { id: 'administrator', role: 'admin' };
+  const week = 7 * 24 * 60 * 60 * 1000;
+  try {
+    const original = store.importData('member', sample()).import;
+    const changed = sample().data;
+    changed.rewards.LOLLIPOP.whole = 7;
+    const edited = store.updateImport(actor, original.id, { revision: 1, data: changed });
+    timestamp += week;
+    assert.deepEqual(store.getImport('member', original.id), edited);
+    assert.throws(() => store.updateImport(actor, original.id, { revision: 1, data: sample().data }), { statusCode: 409 });
+    assert.deepEqual(store.updateImport(actor, original.id, { revision: 2, data: changed }), edited);
+    assert.equal(store.importData('member', sample()).import.revision, 2);
+    assert.deepEqual(store.importData('member', { ...sample(), data: changed }, 'Member', { sync: true }).import, edited);
+    timestamp += 1;
+    assert.deepEqual(store.getImport('member', original.id), { ...edited, edits: [] });
+    assert.deepEqual(store.updateImport(actor, original.id, { revision: 2, data: changed }), { ...edited, edits: [] });
+    const synced = store.importData('member', { ...sample(), data: changed }, 'Member', { sync: true });
+    assert.equal(synced.duplicate, true);
+    assert.equal(synced.import.id, original.id);
+    assert.equal(synced.import.revision, 2);
+    timestamp += week + 1;
+    const imported = store.importData('member', sample());
+    assert.equal(imported.duplicate, true);
+    assert.equal(imported.import.id, original.id);
+    assert.equal(store.listImports('member').total, 1);
+  } finally { store.close(); }
+});
+
+test('startup and listing remove expired older snapshots and child rows but keep each owners latest source records', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ssacademy-retention-'));
+  const path = join(directory, 'academy.sqlite');
+  let timestamp = 1_000;
+  let store = createStore({ path, now: () => timestamp });
+  const actor = { id: 'administrator', role: 'admin' };
+  const week = 7 * 24 * 60 * 60 * 1000;
+  try {
+    const payload = { ...sample(), data: { ...sample().data, settings: { show_timer: true } } };
+    const first = store.importData('owner-a', payload).import;
+    const second = store.importData('owner-b', payload).import;
+    const separate = store.importData('owner-a', { ...payload, source: 'Other tablet' }).import;
+    const changed = sample().data;
+    changed.rewards.LOLLIPOP.whole = 8;
+    store.updateImport(actor, first.id, { revision: 1, data: changed });
+    timestamp += 1;
+    const current = store.updateImport(actor, second.id, { revision: 1, data: changed });
+    timestamp += 1;
+    const newer = { ...payload, data: { ...payload.data, rewards: { LOLLIPOP: { whole: 9, fragments: 0 } } } };
+    const latestA = store.importData('owner-a', newer).import;
+    const latestB = store.importData('owner-b', newer).import;
+    store.close();
+    timestamp = 1_000 + week + 1;
+    store = createStore({ path, now: () => timestamp });
+    const database = new DatabaseSync(path, { readOnly: true });
+    try {
+      assert.deepEqual(database.prepare('SELECT import_id FROM import_edits').all().map((row) => row.import_id), [second.id]);
+      assert.equal(database.prepare('SELECT count(*) AS count FROM imports WHERE id = ?').get(first.id).count, 0);
+      for (const table of ['reward_balances', 'collected_animations', 'import_settings', 'import_edits']) {
+        assert.equal(database.prepare(`SELECT count(*) AS count FROM ${table} WHERE import_id = ?`).get(first.id).count, 0);
+      }
+      assert.deepEqual(store.getImport('owner-b', second.id), current);
+      timestamp += 1;
+      assert.equal(store.listImports('owner-a').total, 2);
+      assert.deepEqual(database.prepare('SELECT id FROM imports ORDER BY id').all().map((row) => row.id), [separate.id, latestA.id, latestB.id].sort());
+      for (const table of ['reward_balances', 'collected_animations', 'import_settings', 'import_edits']) {
+        assert.equal(database.prepare(`SELECT count(*) AS count FROM ${table} WHERE import_id = ?`).get(second.id).count, 0);
+      }
+      assert.equal(store.listImports(actor.id, {}, true).total, 3);
+      assert.throws(() => store.getImport('owner-b', second.id), { statusCode: 404 });
+      timestamp += 30 * 24 * 60 * 60 * 1000;
+      store.pruneRecords();
+      assert.deepEqual(store.getImport('owner-a', latestA.id), latestA);
+      assert.deepEqual(store.getImport('owner-b', latestB.id), latestB);
+      assert.deepEqual(store.getImport('owner-a', separate.id), separate);
+    } finally { database.close(); }
+  } finally { store.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('changed edits and syncs preserve the latest record identity while older revision history expires', () => {
+  let timestamp = 1_000;
+  const store = createStore({ now: () => timestamp });
+  const actor = { id: 'administrator', role: 'admin' };
+  const week = 7 * 24 * 60 * 60 * 1000;
+  try {
+    const original = store.importData('member', sample()).import;
+    timestamp += week;
+    const changed = sample().data;
+    changed.rewards.LOLLIPOP.whole = 7;
+    const edited = store.updateImport(actor, original.id, { revision: 1, data: changed });
+    timestamp += week;
+    assert.deepEqual(store.getImport('member', original.id), edited);
+    const synced = store.importData('member', sample(), 'Member', { sync: true }).import;
+    assert.equal(synced.id, original.id);
+    assert.equal(synced.revision, 3);
+    timestamp += 1;
+    assert.deepEqual(store.getImport('member', original.id).edits.map((edit) => edit.revision), [3]);
+    assert.throws(() => store.updateImport(actor, original.id, { revision: 2, data: changed }), { statusCode: 409 });
+    timestamp += week;
+    assert.deepEqual(store.getImport('member', original.id), { ...synced, edits: [] });
+  } finally { store.close(); }
+});
+
+test('cleanup uses the same latest-record tie breaker as device sync', () => {
+  let timestamp = 1_000;
+  const store = createStore({ now: () => timestamp });
+  try {
+    const records = [3, 4, 5].map((whole) => {
+      const payload = sample();
+      payload.data.rewards.LOLLIPOP.whole = whole;
+      return store.importData('member', payload).import;
+    });
+    const latest = records.reduce((a, b) => a.id > b.id ? a : b);
+    timestamp += 7 * 24 * 60 * 60 * 1000 + 1;
+    store.pruneRecords();
+    assert.deepEqual(store.listImports('member').imports.map((record) => record.id), [latest.id]);
+    assert.equal(store.importData('member', sample(), 'Member', { sync: true }).import.id, latest.id);
   } finally { store.close(); }
 });
 

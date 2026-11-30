@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { buildApp } from '../server/app.mjs';
 import { inputError, FORMAT, MAX_EXPORT_BYTES } from '../server/exports.mjs';
@@ -18,6 +22,34 @@ const portal = {
     return { status: action === 'register' ? 202 : 200, body: { device: { id: 'pending-app', student: body.student, status: 'pending', fingerprint: 'safe-display-id', expiresAt: null } } };
   },
 };
+
+test('internal retention operations require the portal key, not browser or device credentials', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ssacademy-operation-'));
+  const operationKeyPath = join(directory, 'operations.key');
+  const key = randomBytes(32);
+  await writeFile(operationKeyPath, key);
+  const store = createStore();
+  let attempts = 0;
+  const server = await buildApp({
+    store: { ...store, pruneRecords() { attempts++; store.pruneRecords(); } },
+    portal, staticDir: false, operationKeyPath,
+  });
+  const url = '/ssacademy/internal/operations/retention';
+  try {
+    for (const headers of [{}, sessionHeaders, { authorization: 'Bearer device-token' },
+      { 'x-ssportal-operation-key': 'invalid' }, { 'x-ssportal-operation-key': '00'.repeat(32) }]) {
+      assert.equal((await server.inject({ method: 'POST', url, headers })).statusCode, 401);
+    }
+    assert.equal(attempts, 0);
+    const response = await server.inject({ method: 'POST', url, headers: { 'x-ssportal-operation-key': key.toString('hex') } });
+    assert.equal(response.statusCode, 204);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.equal(attempts, 1);
+    await writeFile(operationKeyPath, 'invalid key');
+    assert.equal((await server.inject({ method: 'POST', url, headers: { 'x-ssportal-operation-key': key.toString('hex') } })).statusCode, 500);
+    assert.equal(attempts, 1);
+  } finally { await server.close(); await rm(directory, { recursive: true, force: true }); }
+});
 
 test('JSON uploads become readable normalized records and duplicate retries are idempotent', async () => {
   const server = await buildApp({ store: createStore(), portal, staticDir: false });

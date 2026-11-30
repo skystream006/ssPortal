@@ -35,6 +35,23 @@ try {
 		$configText = & docker @arguments config --format json
 		if ($LASTEXITCODE -ne 0) { throw "$($case.Name): Compose configuration failed" }
 		$config = ($configText -join "`n") | ConvertFrom-Json
+		foreach ($serviceName in @('portal', 'ssacademy')) {
+			$service = $config.services.$serviceName
+			if ($service.environment.OPERATIONS_KEY_PATH -ne '/app/operations/operations.key') {
+				throw "$($case.Name): $serviceName has the wrong operations key path"
+			}
+			$operationVolume = @($service.volumes | Where-Object { $_.target -eq '/app/operations' })
+			if ($operationVolume.Count -ne 1 -or $operationVolume[0].source -ne 'operations_data') {
+				throw "$($case.Name): $serviceName does not share the operations volume"
+			}
+			$readOnly = $operationVolume[0].PSObject.Properties['read_only']
+			if ($serviceName -eq 'ssacademy' -and ($null -eq $readOnly -or -not $readOnly.Value)) {
+				throw "$($case.Name): ssacademy must mount operation credentials read-only"
+			}
+			if ($serviceName -eq 'portal' -and $null -ne $readOnly -and $readOnly.Value) {
+				throw "$($case.Name): portal must be able to create operation credentials"
+			}
+		}
 		$gateway = $config.services.gateway
 		if ($gateway.environment.DOCKER_BIND_ADDRESS -ne $case.Bind) {
 			throw "$($case.Name): bind address was not passed to gateway certificate configuration"
