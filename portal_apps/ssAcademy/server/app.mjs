@@ -99,6 +99,14 @@ export async function buildApp({
     routes.get('/imports/:id', async (request) => ({
       import: store.getImport(request.identity.user.id, request.params.id, request.identity.authType === 'session' && request.identity.user.role === 'admin'),
     }));
+    routes.get('/imports/:id/revisions', async (request) => {
+      requireSession(request);
+      return { revisions: store.listRevisions(request.identity.user.id, request.params.id, request.identity.user.role === 'admin') };
+    });
+    routes.get('/imports/:id/revisions/:revision', async (request) => {
+      requireSession(request);
+      return { import: store.getRevision(request.identity.user.id, request.params.id, request.params.revision, request.identity.user.role === 'admin') };
+    });
     routes.post('/imports', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (request, reply) => {
       if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') throw inputError('Send export data as application/json, not an uploaded file.', 415);
       const result = store.importData(request.identity.user.id, request.body, request.identity.user.name, { sync: request.identity.authType === 'device-token' });

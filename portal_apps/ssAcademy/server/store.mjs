@@ -40,6 +40,25 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
       PRIMARY KEY(import_id, revision)
     );
     CREATE INDEX IF NOT EXISTS import_edits_edited_at ON import_edits(edited_at);
+    CREATE TABLE IF NOT EXISTS import_revisions (
+      id TEXT PRIMARY KEY, import_id TEXT NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, sha256 TEXT NOT NULL, updated_at INTEGER, updated_by TEXT,
+      has_settings INTEGER NOT NULL, superseded_at INTEGER NOT NULL, UNIQUE(import_id, revision)
+    );
+    CREATE INDEX IF NOT EXISTS import_revisions_superseded ON import_revisions(superseded_at);
+    CREATE TABLE IF NOT EXISTS revision_rewards (
+      revision_id TEXT NOT NULL REFERENCES import_revisions(id) ON DELETE CASCADE,
+      reward_type TEXT NOT NULL, whole INTEGER NOT NULL, fragments INTEGER NOT NULL,
+      PRIMARY KEY(revision_id, reward_type)
+    );
+    CREATE TABLE IF NOT EXISTS revision_animations (
+      revision_id TEXT NOT NULL REFERENCES import_revisions(id) ON DELETE CASCADE,
+      animation_id TEXT NOT NULL, PRIMARY KEY(revision_id, animation_id)
+    );
+    CREATE TABLE IF NOT EXISTS revision_settings (
+      revision_id TEXT NOT NULL REFERENCES import_revisions(id) ON DELETE CASCADE,
+      setting_key TEXT NOT NULL, setting_value TEXT NOT NULL, PRIMARY KEY(revision_id, setting_key)
+    );
   `);
 
   const columns = new Set(database.prepare("SELECT name FROM pragma_table_info('imports')").all().map((column) => column.name));
@@ -57,6 +76,7 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
         WHERE newer.owner_id = imports.owner_id AND newer.source = imports.source
           AND (newer.created_at > imports.created_at OR (newer.created_at = imports.created_at AND newer.id > imports.id)))`).run(cutoff);
     database.prepare('DELETE FROM import_edits WHERE edited_at < ?').run(cutoff);
+    database.prepare('DELETE FROM import_revisions WHERE superseded_at < ?').run(cutoff);
   }
 
   pruneRecords();
@@ -100,17 +120,53 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
     }
   }
 
+  function listRevisions(ownerId, id, allowAll = false) {
+    const current = getImport(ownerId, id, allowAll);
+    return [
+      { revision: current.revision, sha256: current.sha256, updatedAt: current.updatedAt, updatedBy: current.updatedBy, current: true },
+      ...database.prepare(`SELECT revision, sha256, updated_at AS updatedAt, updated_by AS updatedBy,
+        superseded_at AS supersededAt FROM import_revisions WHERE import_id = ? ORDER BY revision DESC`).all(id)
+        .map((record) => ({ ...record, current: false })),
+    ];
+  }
+
+  function getRevision(ownerId, id, revision, allowAll = false) {
+    const current = getImport(ownerId, id, allowAll);
+    const requested = Number(revision);
+    if (!Number.isSafeInteger(requested) || requested < 1) throw inputError('Invalid revision.');
+    if (requested === current.revision) return current;
+    const snapshot = database.prepare(`SELECT id, revision, sha256, updated_at AS updatedAt, updated_by AS updatedBy,
+      has_settings AS hasSettings, superseded_at AS supersededAt FROM import_revisions WHERE import_id = ? AND revision = ?`).get(id, requested);
+    if (!snapshot) throw inputError('Revision not found or no longer available.', 404);
+    const rewards = database.prepare('SELECT reward_type AS id, whole, fragments FROM revision_rewards WHERE revision_id = ? ORDER BY reward_type').all(snapshot.id)
+      .map((balance) => ({ ...REWARDS.find((reward) => reward.id === balance.id), ...balance }));
+    const animations = database.prepare('SELECT animation_id FROM revision_animations WHERE revision_id = ? ORDER BY animation_id').all(snapshot.id).map((row) => row.animation_id);
+    const settings = snapshot.hasSettings ? Object.fromEntries(database.prepare('SELECT setting_key, setting_value FROM revision_settings WHERE revision_id = ? ORDER BY setting_key')
+      .all(snapshot.id).map((row) => [row.setting_key, JSON.parse(row.setting_value)])) : undefined;
+    const { settings: currentSettings, ...metadata } = current;
+    return { ...metadata, revision: snapshot.revision, sha256: snapshot.sha256, updatedAt: snapshot.updatedAt, updatedBy: snapshot.updatedBy,
+      supersededAt: snapshot.supersededAt, rewards, animations, rewardCount: rewards.length, animationCount: animations.length,
+      whole: rewards.reduce((total, reward) => total + reward.whole, 0), fragments: rewards.reduce((total, reward) => total + reward.fragments, 0),
+      edits: current.edits.filter((edit) => edit.revision <= requested), ...(settings === undefined ? {} : { settings }) };
+  }
+
   function replaceImport(previous, data, editorId) {
     const replacement = data.settings === undefined && previous.settings !== undefined ? { ...data, settings: previous.settings } : data;
     const digest = createHash('sha256').update(JSON.stringify(replacement)).digest('hex');
     if (previous.sha256 === digest) return previous;
     const id = previous.id;
+    const timestamp = now();
+    const snapshotId = randomUUID();
+    database.prepare('INSERT INTO import_revisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(snapshotId, id, previous.revision, previous.sha256, previous.updatedAt, previous.updatedBy, previous.settings === undefined ? 0 : 1, timestamp);
+    database.prepare('INSERT INTO revision_rewards SELECT ?, reward_type, whole, fragments FROM reward_balances WHERE import_id = ?').run(snapshotId, id);
+    database.prepare('INSERT INTO revision_animations SELECT ?, animation_id FROM collected_animations WHERE import_id = ?').run(snapshotId, id);
+    database.prepare('INSERT INTO revision_settings SELECT ?, setting_key, setting_value FROM import_settings WHERE import_id = ?').run(snapshotId, id);
     database.prepare('DELETE FROM reward_balances WHERE import_id = ?').run(id);
     database.prepare('DELETE FROM collected_animations WHERE import_id = ?').run(id);
     database.prepare('DELETE FROM import_settings WHERE import_id = ?').run(id);
     writeRecords(id, replacement);
     const revision = previous.revision + 1;
-    const timestamp = now();
     database.prepare('UPDATE imports SET current_sha256 = ?, revision = ?, updated_at = ?, updated_by = ?, has_settings = ? WHERE id = ?')
       .run(digest, revision, timestamp, editorId, replacement.settings === undefined ? 0 : 1, id);
     database.prepare('INSERT INTO import_edits VALUES (?, ?, ?, ?, ?, ?)').run(id, revision, editorId, timestamp, previous.sha256, digest);
@@ -177,5 +233,5 @@ export function createStore({ path = ':memory:', now = Date.now } = {}) {
     if (database.prepare('DELETE FROM imports WHERE (owner_id = ? OR ? = 1) AND id = ?').run(ownerId, allowAll ? 1 : 0, id).changes !== 1) throw inputError('Import not found.', 404);
   }
 
-  return { importData, updateImport, listImports, getImport, deleteImport, pruneRecords, close: () => database.close() };
+  return { importData, updateImport, listImports, getImport, listRevisions, getRevision, deleteImport, pruneRecords, close: () => database.close() };
 }

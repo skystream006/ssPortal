@@ -71,6 +71,44 @@ test('JSON uploads become readable normalized records and duplicate retries are 
   } finally { await server.close(); }
 });
 
+test('revision endpoints preserve owner/admin permissions and exclude device tokens', async () => {
+  const store = createStore();
+  const original = store.importData('owner-a', data()).import;
+  const changed = { ...data().data, rewards: {}, pokemons: ['BULBASAUR'], settings: {} };
+  const current = store.updateImport({ id: 'administrator', role: 'admin' }, original.id, { revision: 1, data: changed });
+  const server = await buildApp({ store, portal, staticDir: false });
+  const url = `/ssacademy/api/imports/${original.id}/revisions`;
+  try {
+    for (const headers of [sessionHeaders, { cookie: 'admin-session' }]) {
+      const listing = await server.inject({ url, headers });
+      assert.equal(listing.statusCode, 200);
+      assert.equal(listing.headers['cache-control'], 'no-store');
+      assert.deepEqual(listing.json().revisions.map((entry) => [entry.revision, entry.current]), [[2, true], [1, false]]);
+      const historical = await server.inject({ url: `${url}/1`, headers });
+      assert.equal(historical.statusCode, 200);
+      assert.equal(historical.json().import.sha256, original.sha256);
+      assert.deepEqual(historical.json().import.rewards, original.rewards);
+      assert.deepEqual(historical.json().import.animations, original.animations);
+      assert.equal('settings' in historical.json().import, false);
+      assert.deepEqual((await server.inject({ url: `${url}/2`, headers })).json().import, JSON.parse(JSON.stringify(current)));
+      assert.equal((await server.inject({ url: `${url}/3`, headers })).statusCode, 404);
+      for (const revision of ['0', '-1', '1.5', 'bad', '9007199254740992']) {
+        assert.equal((await server.inject({ url: `${url}/${revision}`, headers })).statusCode, 400);
+      }
+    }
+    for (const path of [url, `${url}/1`]) {
+      assert.equal((await server.inject(path)).statusCode, 401);
+      assert.equal((await server.inject({ url: path, headers: { cookie: 'other-session' } })).statusCode, 404);
+      for (const headers of [{ authorization: 'Bearer approved' }, { cookie: 'admin-session', authorization: 'Bearer admin-token' }]) {
+        assert.equal((await server.inject({ url: path, headers })).statusCode, 403);
+      }
+    }
+    store.deleteImport('owner-a', original.id);
+    assert.equal((await server.inject({ url, headers: sessionHeaders })).statusCode, 404);
+    assert.equal((await server.inject({ url: `${url}/1`, headers: sessionHeaders })).statusCode, 404);
+  } finally { await server.close(); }
+});
+
 test('admin sessions can delete other owners records without relaxing member, token, or origin restrictions', async () => {
   const store = createStore();
   const original = store.importData('owner-b', data()).import;

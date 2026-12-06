@@ -335,6 +335,20 @@ test('ssAcademy administrators edit another owner values without losing import i
   expect(restored.settings).toEqual(settings);
   await expect(page.locator('#imports-body [data-date]')).toHaveText(await displayedDate(restored.updatedAt));
   expect(academy.store.importData('learner-owner', { source: 'Student tablet', data: { ...exportData, settings } }).import.revision).toBe(2);
+  await detail.getByLabel('View revision').selectOption('1');
+  await expect(detail.locator('#detail-revision')).toHaveText('1');
+  await expect(detail.getByRole('table', { name: 'Reward balances' }).getByRole('row').filter({ hasText: 'Lollipop' }).getByRole('cell')).toHaveText(['Lollipop', '1', '3', '2']);
+  await expect(detail.locator('#animations-list')).toContainText('BULBASAUR');
+  await expect(detail.locator('#animations-list')).not.toContainText('MEGA_CHARIZARD_X');
+  await expect(detail.locator('#detail-checksum')).toHaveText(original.sha256);
+  await expect(detail.locator('#detail-edited')).toHaveText('Not edited');
+  await expect(detail.getByRole('table', { name: 'Synced app settings' })).toContainText('120');
+  await expect(detail.getByRole('button', { name: 'Edit values', exact: true })).toHaveCount(0);
+  await expect(detail.getByRole('button', { name: 'Delete import', exact: true })).toHaveCount(0);
+  expect(await detail.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await detail.getByLabel('View revision').selectOption('2');
+  await expect(detail.locator('#detail-revision')).toHaveText('2');
+  await expect(detail.getByRole('table', { name: 'Reward balances' })).toContainText('12');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await detail.getByRole('button', { name: 'Delete import', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: 'Delete imported data?', exact: true });
@@ -345,6 +359,31 @@ test('ssAcademy administrators edit another owner values without losing import i
   await expect(detail).not.toBeVisible();
   await expect(page.locator('#imports-body tr')).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('database records deleted');
+});
+
+test('ssAcademy revisions show synced settings and report expired history without changing the displayed record', async ({ page, academy }) => {
+  const original = academy.store.importData('learner', { source: 'Synced tablet', data: { ...exportData, settings: { show_timer: true } } }).import;
+  const changed = { ...exportData, rewards: {}, pokemons: [], settings: {} };
+  academy.store.importData('learner', { source: 'Synced tablet', data: changed }, 'Learner', { sync: true });
+  await page.goto('/ssacademy/');
+  await page.getByRole('button', { name: 'View Synced tablet', exact: true }).first().click();
+  const detail = page.getByRole('dialog', { name: 'Synced tablet', exact: true });
+  await detail.getByLabel('View revision').selectOption('1');
+  await expect(detail.locator('#detail-revision')).toHaveText('1');
+  await expect(detail.getByRole('table', { name: 'Synced app settings' })).toContainText('true');
+  await detail.getByLabel('View revision').selectOption('2');
+  await expect(detail.locator('#detail-revision')).toHaveText('2');
+  await expect(detail.getByText('Default app settings; no saved overrides.')).toBeVisible();
+  academy.clock.now += 7 * 86_400_000 + 1;
+  await detail.getByLabel('View revision').selectOption('1');
+  await expect(detail.getByRole('alert')).toContainText('no longer available');
+  await expect(detail.getByLabel('View revision')).toHaveValue('2');
+  await expect(detail.locator('#detail-revision')).toHaveText('2');
+  await expect(detail.getByRole('button', { name: 'Edit values', exact: true })).toBeEnabled();
+  await detail.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'View Synced tablet', exact: true }).first().click();
+  await expect(detail.getByLabel('View revision').locator('option')).toHaveCount(1);
+  expect(academy.store.getImport('learner', original.id).animations).toEqual([]);
 });
 
 test('ssAcademy edit forms reject stale revisions instead of overwriting newer values', async ({ page, portal, academy }) => {
@@ -369,6 +408,7 @@ test('ssAcademy members cannot edit values or view other owners', async ({ page,
   const administrator = portal.store.findUserByName('Test administrator')!;
   const member = createMemberSession(portal.store, administrator.id, 'Member');
   const record = academy.store.importData(member.userId, { source: 'Member tablet', data: exportData }, 'Member').import;
+  academy.store.updateImport(administrator, record.id, { revision: 1, data: { ...exportData, settings: {} } });
   await context.clearCookies();
   await context.addCookies([{ name: 'ssportal_session', value: member.token, url: portal.origin, httpOnly: true, sameSite: 'Strict' }]);
   await page.goto('/ssacademy/');
@@ -377,6 +417,13 @@ test('ssAcademy members cannot edit values or view other owners', async ({ page,
   expect((await page.request.get(`${academy.origin}/ssacademy/api/tokens`)).status()).toBe(403);
   await page.getByRole('button', { name: 'View Member tablet', exact: true }).first().click();
   await expect(page.getByRole('button', { name: 'Edit values', exact: true })).toHaveCount(0);
+  await page.getByLabel('View revision').selectOption('1');
+  await expect(page.locator('#detail-revision')).toHaveText('1');
+  await expect(page.getByRole('table', { name: 'Synced app settings' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delete import', exact: true })).toHaveCount(0);
+  await page.getByLabel('View revision').selectOption('2');
+  await expect(page.locator('#detail-revision')).toHaveText('2');
+  await expect(page.getByText('Default app settings; no saved overrides.')).toBeVisible();
   const rejected = await page.request.patch(`${academy.origin}/ssacademy/api/imports/${record.id}`, { headers: { origin: portal.origin }, data: { revision: 1, data: exportData } });
   expect(rejected.status()).toBe(403);
   expect((await page.request.get(`${academy.origin}/ssacademy/api/imports?scope=all`)).status()).toBe(403);

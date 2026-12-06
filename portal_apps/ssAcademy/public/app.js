@@ -2,7 +2,7 @@ const byId = (id) => document.getElementById(id);
 const formatDate = (value) => new Date(value).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const number = (value) => Number(value).toLocaleString();
 const icons = () => window.lucide.createIcons({ attrs: { width: 18, height: 18, 'stroke-width': 1.7 } });
-const state = { page: 1, pageSize: 25, total: 0, detail: null, generation: 0, loading: false, confirmation: null, user: null, schema: null, editing: null, devicePage: 1, deviceTotal: 0, deviceGeneration: 0 };
+const state = { page: 1, pageSize: 25, total: 0, detail: null, latestRevision: null, generation: 0, loading: false, confirmation: null, user: null, schema: null, editing: null, devicePage: 1, deviceTotal: 0, deviceGeneration: 0 };
 const previousFocus = new WeakMap();
 
 async function api(path, options = {}) {
@@ -113,14 +113,48 @@ async function loadImports() {
 
 async function showDetails(id) {
   try {
-    const { import: record } = await api(`/imports/${encodeURIComponent(id)}`);
+    const [{ import: record }, { revisions }] = await Promise.all([
+      api(`/imports/${encodeURIComponent(id)}`), api(`/imports/${encodeURIComponent(id)}/revisions`),
+    ]);
+    renderRevisionOptions(record, revisions);
     renderDetails(record);
     openDialog(byId('detail-dialog'));
   } catch (error) { notice(error.message, true); }
 }
 
+function renderRevisionOptions(record, revisions) {
+  state.latestRevision = Math.max(record.revision, revisions[0].revision);
+  byId('revision-selector').replaceChildren(...revisions.map((entry) => new Option(
+    `Revision ${entry.revision}${entry.current ? ' (current)' : ''}`, String(entry.revision),
+  )));
+  // A sync can occur between the details and history requests.
+  if (!revisions.some((entry) => entry.revision === record.revision)) {
+    byId('revision-selector').append(new Option(`Revision ${record.revision}`, String(record.revision)));
+  }
+  byId('revision-selector').value = String(record.revision);
+}
+
+byId('revision-selector').addEventListener('change', async () => {
+  const dialog = byId('detail-dialog');
+  const previous = state.detail;
+  const revision = byId('revision-selector').value;
+  setBusy(dialog, true); dialogError(dialog, null);
+  try {
+    const { import: record } = await api(`/imports/${encodeURIComponent(previous.id)}/revisions/${encodeURIComponent(revision)}`);
+    renderDetails(record);
+  } catch (error) {
+    byId('revision-selector').value = String(previous.revision);
+    dialogError(dialog, error);
+  } finally { setBusy(dialog, false); }
+});
+
 function renderDetails(record) {
   state.detail = record;
+  byId('revision-selector').value = String(record.revision);
+  const historical = record.revision !== state.latestRevision;
+  byId('revision-history-note').textContent = historical
+    ? 'Viewing a read-only historical revision. Select the current revision to edit or delete this import.'
+    : 'Previous values are available for seven days after replacement. Revisions from before history capture or already expired are unavailable.';
   byId('detail-title').textContent = record.source;
   byId('detail-owner').textContent = record.ownerId === state.user.id ? 'You' : record.ownerName;
   byId('detail-revision').textContent = record.revision;
@@ -148,8 +182,8 @@ function renderDetails(record) {
   }
   byId('settings-empty').hidden = record.settings === undefined || Object.keys(record.settings).length > 0;
   byId('search-animations').value = '';
-  byId('edit-values').hidden = state.user.role !== 'admin';
-  byId('delete-import').hidden = record.ownerId !== state.user.id && state.user.role !== 'admin';
+  byId('edit-values').hidden = historical || state.user.role !== 'admin';
+  byId('delete-import').hidden = historical || (record.ownerId !== state.user.id && state.user.role !== 'admin');
   byId('edit-saved').hidden = true;
   setEditMode(false);
   renderAnimations();
@@ -159,6 +193,7 @@ function setEditMode(editing) {
   byId('edit-form').hidden = !editing;
   byId('detail-read-view').hidden = editing;
   byId('detail-read-actions').hidden = editing;
+  byId('revision-navigation').hidden = editing;
   byId('synced-settings-view').hidden = editing || state.detail.settings === undefined;
   if (!editing) state.editing = null;
   dialogError(byId('detail-dialog'), null);
@@ -166,7 +201,7 @@ function setEditMode(editing) {
 
 byId('edit-values').addEventListener('click', async () => {
   const dialog = byId('detail-dialog');
-  if (state.user?.role !== 'admin' || dialog.dataset.busy === 'true') return;
+  if (state.user?.role !== 'admin' || state.detail.revision !== state.latestRevision || dialog.dataset.busy === 'true') return;
   setBusy(dialog, true);
   try {
     state.schema ??= await api('/schema');
@@ -213,6 +248,12 @@ byId('edit-form').addEventListener('submit', async (event) => {
     }
     const data = { format: original.format, version: original.version, rewards, pokemons: byId('edit-animations').value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean) };
     const result = await api(`/imports/${encodeURIComponent(original.id)}`, { method: 'PATCH', body: JSON.stringify({ revision: original.revision, data }) });
+    renderRevisionOptions(result.import, [
+      { revision: result.import.revision, current: true },
+      ...Array.from(byId('revision-selector').options)
+        .filter((option) => Number(option.value) !== result.import.revision)
+        .map((option) => ({ revision: Number(option.value), current: false })),
+    ]);
     renderDetails(result.import);
     byId('edit-saved').textContent = 'Collection values saved.';
     byId('edit-saved').hidden = false;

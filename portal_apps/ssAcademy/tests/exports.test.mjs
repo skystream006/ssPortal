@@ -70,6 +70,87 @@ test('settings round-trip across restarts and collection edits preserve their sn
   } finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
+test('revision values persist across restarts and expire seven days after replacement, not creation', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ssacademy-revisions-'));
+  const path = join(directory, 'academy.sqlite');
+  const week = 7 * 24 * 60 * 60 * 1000;
+  let timestamp = 1000;
+  let store = createStore({ path, now: () => timestamp });
+  const actor = { id: 'administrator', role: 'admin' };
+  try {
+    const original = store.importData('owner-a', sample()).import;
+    timestamp += 2 * week;
+    const replacementTime = timestamp;
+    const changed = { ...sample().data, rewards: { TOYS_2: { whole: 9, fragments: 0 } }, pokemons: ['MEGA_CHARIZARD_X'], settings: { show_timer: true } };
+    const edited = store.updateImport(actor, original.id, { revision: 1, data: changed });
+    timestamp++;
+    const synced = store.importData('owner-a', { ...sample(), data: { ...changed, settings: {} } }, 'Owner', { sync: true }).import;
+    timestamp++;
+    store.importData('owner-a', { ...sample(), data: { ...changed, settings: {} } }, 'Owner', { sync: true });
+    store.updateImport(actor, original.id, { revision: 3, data: { ...changed, settings: {} } });
+    assert.throws(() => store.updateImport(actor, original.id, { revision: 1, data: changed }), { statusCode: 409 });
+    store.close();
+    store = createStore({ path, now: () => timestamp });
+    const first = store.getRevision('owner-a', original.id, 1);
+    assert.deepEqual(first.rewards, original.rewards);
+    assert.deepEqual(first.animations, original.animations);
+    assert.equal(first.sha256, original.sha256);
+    assert.equal(first.updatedAt, null);
+    assert.equal('settings' in first, false);
+    const second = store.getRevision('owner-a', original.id, 2);
+    assert.deepEqual(second.rewards, edited.rewards);
+    assert.deepEqual(second.animations, edited.animations);
+    assert.deepEqual(second.settings, { show_timer: true });
+    assert.equal(second.updatedBy, actor.id);
+    assert.equal(second.updatedAt, edited.updatedAt);
+    assert.equal(second.whole, 9);
+    assert.deepEqual(store.getRevision('owner-a', original.id, 3), synced);
+    assert.deepEqual(store.listRevisions('owner-a', original.id).map((entry) => entry.revision), [3, 2, 1]);
+    timestamp = replacementTime + week;
+    assert.equal(store.getRevision('owner-a', original.id, 1).revision, 1);
+    timestamp++;
+    assert.throws(() => store.getRevision('owner-a', original.id, 1), { statusCode: 404 });
+    assert.equal(store.getRevision('owner-a', original.id, 2).revision, 2);
+    timestamp++;
+    assert.throws(() => store.getRevision('owner-a', original.id, 2), { statusCode: 404 });
+    assert.deepEqual(store.listRevisions('owner-a', original.id).map((entry) => entry.revision), [3]);
+    const database = new DatabaseSync(path, { readOnly: true });
+    try {
+      for (const table of ['import_revisions', 'revision_rewards', 'revision_animations', 'revision_settings']) {
+        assert.equal(database.prepare(`SELECT count(*) AS count FROM ${table}`).get().count, 0);
+      }
+    } finally { database.close(); }
+    assert.deepEqual(store.getImport('owner-a', original.id).settings, {});
+  } finally { store.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('uncaptured legacy revisions stay unavailable while subsequent changes capture current values', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ssacademy-legacy-revisions-'));
+  const path = join(directory, 'academy.sqlite');
+  let store = createStore({ path });
+  try {
+    const original = store.importData('owner-a', sample()).import;
+    const database = new DatabaseSync(path);
+    try { database.prepare('UPDATE imports SET revision = 5 WHERE id = ?').run(original.id); }
+    finally { database.close(); }
+    store.close();
+    store = createStore({ path });
+    assert.deepEqual(store.listRevisions('owner-a', original.id).map((entry) => entry.revision), [5]);
+    assert.throws(() => store.getRevision('owner-a', original.id, 4), { statusCode: 404 });
+    const changed = { ...sample().data, settings: {} };
+    store.updateImport({ id: 'administrator', role: 'admin' }, original.id, { revision: 5, data: changed });
+    assert.deepEqual(store.getRevision('owner-a', original.id, 5).rewards, original.rewards);
+    assert.deepEqual(store.listRevisions('owner-a', original.id).map((entry) => entry.revision), [6, 5]);
+    store.deleteImport('owner-a', original.id);
+    const check = new DatabaseSync(path, { readOnly: true });
+    try {
+      for (const table of ['import_revisions', 'revision_rewards', 'revision_animations', 'revision_settings']) {
+        assert.equal(check.prepare(`SELECT count(*) AS count FROM ${table}`).get().count, 0);
+      }
+    } finally { check.close(); }
+  } finally { store.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
 test('sync replaces the latest historical snapshot in place and persists across restart', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ssacademy-sync-'));
   const path = join(directory, 'academy.sqlite');
@@ -349,5 +430,8 @@ test('a failed database write rolls back edited values, revisions, and edit meta
     assert.deepEqual(store.getImport('member', original.id), original);
     assert.throws(() => store.importData('member', { ...sample(), source: 'Failed import' }), /fixture failure/);
     assert.equal(store.listImports('member').total, 1);
+    for (const table of ['import_revisions', 'revision_rewards', 'revision_animations', 'revision_settings']) {
+      assert.equal(database.prepare(`SELECT count(*) AS count FROM ${table}`).get().count, 0);
+    }
   } finally { database.close(); store.close(); await rm(directory, { recursive: true, force: true }); }
 });

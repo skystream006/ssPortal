@@ -78,6 +78,7 @@
 
   <dialog id="detail-dialog" class="wide-dialog" aria-labelledby="detail-title">
     <div class="dialog-heading"><div><span class="eyebrow">COLLECTION SNAPSHOT</span><h2 id="detail-title"></h2></div><button class="icon-button" data-close aria-label="Close import details" title="Close"><i data-lucide="x"></i></button></div>
+    <div id="revision-navigation"><label class="field"><span>View revision</span><select id="revision-selector" aria-describedby="revision-history-note"></select></label><p id="revision-history-note" class="scope-label"></p></div>
     <dl class="detail-meta"><div><dt>Owner</dt><dd id="detail-owner"></dd></div><div><dt>Revision</dt><dd id="detail-revision"></dd></div><div><dt>Imported</dt><dd id="detail-date"></dd></div><div><dt>Last edited</dt><dd id="detail-edited"></dd></div><div><dt>Schema</dt><dd id="detail-schema"></dd></div><div class="checksum"><dt>Current SHA-256</dt><dd id="detail-checksum"></dd></div><div class="checksum" id="original-checksum-row" hidden><dt>Original import SHA-256</dt><dd id="detail-original-checksum"></dd></div></dl>
     <div id="edit-saved" class="notice" role="status" hidden></div>
     <div class="detail-columns" id="detail-read-view"><section><h3>Reward balances <span id="reward-count" class="count"></span></h3><div class="table-scroll"><table class="data-table rewards-table" aria-label="Reward balances"><thead><tr><th>Reward</th><th>Tier</th><th>Whole</th><th>Fragments</th></tr></thead><tbody id="rewards-body"></tbody></table></div></section>
