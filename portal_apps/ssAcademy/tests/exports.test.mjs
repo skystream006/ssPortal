@@ -70,16 +70,16 @@ test('settings round-trip across restarts and collection edits preserve their sn
   } finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
-test('revision values persist across restarts and expire seven days after replacement, not creation', async () => {
+test('revision values persist across restarts and expire 30 days after replacement, not creation', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ssacademy-revisions-'));
   const path = join(directory, 'academy.sqlite');
-  const week = 7 * 24 * 60 * 60 * 1000;
+  const retention = 30 * 24 * 60 * 60 * 1000;
   let timestamp = 1000;
   let store = createStore({ path, now: () => timestamp });
   const actor = { id: 'administrator', role: 'admin' };
   try {
     const original = store.importData('owner-a', sample()).import;
-    timestamp += 2 * week;
+    timestamp += 2 * retention;
     const replacementTime = timestamp;
     const changed = { ...sample().data, rewards: { TOYS_2: { whole: 9, fragments: 0 } }, pokemons: ['MEGA_CHARIZARD_X'], settings: { show_timer: true } };
     const edited = store.updateImport(actor, original.id, { revision: 1, data: changed });
@@ -106,7 +106,7 @@ test('revision values persist across restarts and expire seven days after replac
     assert.equal(second.whole, 9);
     assert.deepEqual(store.getRevision('owner-a', original.id, 3), synced);
     assert.deepEqual(store.listRevisions('owner-a', original.id).map((entry) => entry.revision), [3, 2, 1]);
-    timestamp = replacementTime + week;
+    timestamp = replacementTime + retention;
     assert.equal(store.getRevision('owner-a', original.id, 1).revision, 1);
     timestamp++;
     assert.throws(() => store.getRevision('owner-a', original.id, 1), { statusCode: 404 });
@@ -292,17 +292,17 @@ test('members, stale revisions, and invalid edit values cannot overwrite data', 
   } finally { store.close(); }
 });
 
-test('latest records survive seven-day cleanup while revision history expires', () => {
+test('latest records survive 30-day cleanup while revision history expires', () => {
   let timestamp = 1_000;
   const store = createStore({ now: () => timestamp });
   const actor = { id: 'administrator', role: 'admin' };
-  const week = 7 * 24 * 60 * 60 * 1000;
+  const retention = 30 * 24 * 60 * 60 * 1000;
   try {
     const original = store.importData('member', sample()).import;
     const changed = sample().data;
     changed.rewards.LOLLIPOP.whole = 7;
     const edited = store.updateImport(actor, original.id, { revision: 1, data: changed });
-    timestamp += week;
+    timestamp += retention;
     assert.deepEqual(store.getImport('member', original.id), edited);
     assert.throws(() => store.updateImport(actor, original.id, { revision: 1, data: sample().data }), { statusCode: 409 });
     assert.deepEqual(store.updateImport(actor, original.id, { revision: 2, data: changed }), edited);
@@ -315,7 +315,7 @@ test('latest records survive seven-day cleanup while revision history expires', 
     assert.equal(synced.duplicate, true);
     assert.equal(synced.import.id, original.id);
     assert.equal(synced.import.revision, 2);
-    timestamp += week + 1;
+    timestamp += retention + 1;
     const imported = store.importData('member', sample());
     assert.equal(imported.duplicate, true);
     assert.equal(imported.import.id, original.id);
@@ -329,7 +329,7 @@ test('startup and listing remove expired older snapshots and child rows but keep
   let timestamp = 1_000;
   let store = createStore({ path, now: () => timestamp });
   const actor = { id: 'administrator', role: 'admin' };
-  const week = 7 * 24 * 60 * 60 * 1000;
+  const retention = 30 * 24 * 60 * 60 * 1000;
   try {
     const payload = { ...sample(), data: { ...sample().data, settings: { show_timer: true } } };
     const first = store.importData('owner-a', payload).import;
@@ -344,8 +344,15 @@ test('startup and listing remove expired older snapshots and child rows but keep
     const newer = { ...payload, data: { ...payload.data, rewards: { LOLLIPOP: { whole: 9, fragments: 0 } } } };
     const latestA = store.importData('owner-a', newer).import;
     const latestB = store.importData('owner-b', newer).import;
+    timestamp = 1_000 + 7 * 24 * 60 * 60 * 1000 + 1;
+    store.pruneRecords();
+    assert.equal(store.getImport('owner-a', first.id).id, first.id);
+    assert.equal(store.getImport('owner-b', second.id).id, second.id);
+    timestamp = 1_000 + retention;
+    store.pruneRecords();
+    assert.equal(store.getImport('owner-a', first.id).id, first.id);
     store.close();
-    timestamp = 1_000 + week + 1;
+    timestamp = 1_000 + retention + 1;
     store = createStore({ path, now: () => timestamp });
     const database = new DatabaseSync(path, { readOnly: true });
     try {
@@ -376,14 +383,14 @@ test('changed edits and syncs preserve the latest record identity while older re
   let timestamp = 1_000;
   const store = createStore({ now: () => timestamp });
   const actor = { id: 'administrator', role: 'admin' };
-  const week = 7 * 24 * 60 * 60 * 1000;
+  const retention = 30 * 24 * 60 * 60 * 1000;
   try {
     const original = store.importData('member', sample()).import;
-    timestamp += week;
+    timestamp += retention;
     const changed = sample().data;
     changed.rewards.LOLLIPOP.whole = 7;
     const edited = store.updateImport(actor, original.id, { revision: 1, data: changed });
-    timestamp += week;
+    timestamp += retention;
     assert.deepEqual(store.getImport('member', original.id), edited);
     const synced = store.importData('member', sample(), 'Member', { sync: true }).import;
     assert.equal(synced.id, original.id);
@@ -391,7 +398,7 @@ test('changed edits and syncs preserve the latest record identity while older re
     timestamp += 1;
     assert.deepEqual(store.getImport('member', original.id).edits.map((edit) => edit.revision), [3]);
     assert.throws(() => store.updateImport(actor, original.id, { revision: 2, data: changed }), { statusCode: 409 });
-    timestamp += week;
+    timestamp += retention;
     assert.deepEqual(store.getImport('member', original.id), { ...synced, edits: [] });
   } finally { store.close(); }
 });
@@ -406,7 +413,7 @@ test('cleanup uses the same latest-record tie breaker as device sync', () => {
       return store.importData('member', payload).import;
     });
     const latest = records.reduce((a, b) => a.id > b.id ? a : b);
-    timestamp += 7 * 24 * 60 * 60 * 1000 + 1;
+    timestamp += 30 * 24 * 60 * 60 * 1000 + 1;
     store.pruneRecords();
     assert.deepEqual(store.listImports('member').imports.map((record) => record.id), [latest.id]);
     assert.equal(store.importData('member', sample(), 'Member', { sync: true }).import.id, latest.id);

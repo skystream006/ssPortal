@@ -154,7 +154,7 @@ function renderDetails(record) {
   const historical = record.revision !== state.latestRevision;
   byId('revision-history-note').textContent = historical
     ? 'Viewing a read-only historical revision. Select the current revision to edit or delete this import.'
-    : 'Previous values are available for seven days after replacement. Revisions from before history capture or already expired are unavailable.';
+    : 'Previous values are available for 30 days after replacement. Revisions from before history capture or already expired are unavailable.';
   byId('detail-title').textContent = record.source;
   byId('detail-owner').textContent = record.ownerId === state.user.id ? 'You' : record.ownerName;
   byId('detail-revision').textContent = record.revision;

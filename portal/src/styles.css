@@ -19,7 +19,7 @@ code { font: 12px/1.5 Consolas, monospace; overflow-wrap: anywhere; }
 .topbar { background: var(--surface); border-bottom: 1px solid var(--line); }
 .topbar-inner { max-width: 1360px; min-height: 76px; margin: auto; padding: 0 36px; display: flex; align-items: center; gap: 42px; }
 .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; font: 600 23px 'Space Grotesk Variable', sans-serif; }
-.brand-mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 7px; color: var(--on-accent); background: var(--accent); }
+.brand-mark { width: 36px; height: 36px; flex-shrink: 0; object-fit: contain; border-radius: 7px; }
 .brand-separator { height: 20px; width: 1px; background: var(--line); margin: 0 6px; }
 .workspace-label { font: 500 12px 'Manrope Variable', sans-serif; color: var(--muted); }
 nav { display: flex; align-self: stretch; gap: 24px; }

@@ -192,7 +192,7 @@ export function App() {
   return <div className="app-shell">
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="topbar"><div className="topbar-inner">
-      <a className="brand" href="#applications" aria-label="ssPortal home"><span className="brand-mark"><Layers3 size={23} strokeWidth={1.7} /></span>ssPortal<span className="brand-separator" /><span className="workspace-label">Workspace</span></a>
+      <a className="brand" href="#applications" aria-label="ssPortal home"><img className="brand-mark" src="/icons/ssportal.png" alt="" width={36} height={36} />ssPortal<span className="brand-separator" /><span className="workspace-label">Workspace</span></a>
       {user && <nav aria-label="Main navigation">{pages.filter((entry) => entry.id !== 'users' || user.role === 'admin').map(({ id, name, Icon }) => <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}>
         <Icon size={17} /><span>{name}</span>{id === 'favorites' && favorites.length > 0 && <small>{applications.filter((application) => favorites.includes(application.id)).length}</small>}
       </a>)}</nav>}

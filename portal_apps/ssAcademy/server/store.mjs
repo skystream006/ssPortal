@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { inputError, REWARDS, validateExport, validateImport } from './exports.mjs';
 
-const RECORD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const RECORD_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function createStore({ path = ':memory:', now = Date.now } = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
