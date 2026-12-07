@@ -4,7 +4,7 @@ An independent app at `/ssacademy/` for importing, viewing, and administering co
 
 The database stores parsed values in SQLite tables, **not uploaded files or raw export JSON blobs**. The viewer can read a local JSON file, but only the parsed data is sent to the server. No Android source or device data is modified automatically.
 
-The app icon is a 256 x 256 PNG resized without cropping from the [upstream Android launcher artwork](https://github.com/skystream006/ssAcademy/blob/0f603630936f58d2546448cbb5968a6bd989a997/app/src/main/res/drawable-nodpi/ic_launcher_artwork.png). The portal bundles it at `/icons/ssacademy.png`; the catalog, ssAcademy header/footer, and favicon share that local asset, without runtime requests to GitHub.
+The app icon is a 256 x 256 PNG resized without cropping from the supplied metallic silver and electric-blue SS Academy artwork. The portal bundles it at `/icons/ssacademy.png`; the catalog, ssAcademy header/footer, and favicon share that local asset.
 
 ## Supported Data
 

@@ -2,7 +2,7 @@
 
 A Dockerized, single-host application workspace for Grocy, webtrees, ssAcademy, and future HTTP applications. The portal includes passkey sign-in, user approval and administration, live availability, search, categories, per-user favorites, grid/list layouts, and seven themes with light, dark, and system modes.
 
-The main app uses a metallic silver and electric-blue portal icon with SS and Portal lettering in the header, browser tab, and Apple touch shortcut. Its shared asset is `portal/public/icons/ssportal.png`.
+The main app uses a metallic silver and electric-blue portal icon with Portal lettering larger than SS in the header, browser tab, and Apple touch shortcut. Its shared asset is `portal/public/icons/ssportal.png`.
 
 ## Architecture
 
