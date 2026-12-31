@@ -3,10 +3,11 @@ certificates
 **/.git
 **/node_modules
 **/vendor
-portal_apps/grocy/packages
-portal_apps/grocy/public/packages
-portal_apps/grocy/data
-portal_apps/webtrees/data
+portal_app_repos/grocy/packages
+portal_app_repos/grocy/public/packages
+portal_app_repos/grocy/data
+portal_app_repos/webtrees/data
+portal_app_repos/Speed-Test
 **/.env
 **/.env.*
 **/test-results

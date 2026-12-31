@@ -58,6 +58,12 @@ try {
 			-not $gateway.depends_on.PSObject.Properties['openspeedtest']) {
 			throw "$($case.Name): OpenSpeedTest must run on the application network behind the gateway"
 		}
+		$speedTestSource = @($speedTest.volumes | Where-Object { $_.target -eq '/usr/share/nginx/html' })
+		if ($speedTestSource.Count -ne 1 -or $speedTestSource[0].type -ne 'bind' -or
+			$speedTestSource[0].source -ne (Join-Path $root 'portal_app_repos\Speed-Test') -or
+			-not $speedTestSource[0].read_only) {
+			throw "$($case.Name): OpenSpeedTest must serve its local checkout through a read-only bind mount"
+		}
 		if ($gateway.environment.DOCKER_BIND_ADDRESS -ne $case.Bind) {
 			throw "$($case.Name): bind address was not passed to gateway certificate configuration"
 		}

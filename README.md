@@ -6,7 +6,7 @@ The main app uses a metallic silver and electric-blue portal icon with Portal le
 
 ## Architecture
 
-**Use one container per application behind one reverse proxy.** A hostname is a routing concern, not a container boundary. Caddy forwards requests by path, preserving the original hostname. The gateway strips the OpenSpeedTest prefix after checking the portal session because its official image serves the app at `/`.
+**Use one container per application behind one reverse proxy.** A hostname is a routing concern, not a container boundary. Caddy forwards requests by path, preserving the original hostname. The gateway strips the OpenSpeedTest prefix because its NGINX container serves the app at `/`.
 
 ```text
 Browser: https://localhost:4125
@@ -38,7 +38,7 @@ The portal does not iframe, rewrite, or fork Grocy or webtrees. Their own authen
 
 Requires Docker Desktop with Linux containers (or Docker Engine) and Docker Compose v2.24.4+. PHP, Composer, and Node do not need to be installed on the host for Docker operation.
 
-The existing source checkouts must be present at `portal_apps/grocy/` and `portal_apps/webtrees/`. They are intentionally excluded from this repository's Git tracking. A fresh clone of the portal alone is not sufficient to build the app images. Keep the upstream applications' licenses with their source. This host-side directory layout does not change the public `/grocy/` and `/webtrees/` routes or the containers' data paths.
+Run `.\_repo_update.ps1` to clone Grocy, webtrees, and OpenSpeedTest into `portal_app_repos/`. Existing checkouts are updated with `git pull --ff-only`. These checkouts are intentionally excluded from the portal's Git tracking. Keep the upstream applications' licenses with their source.
 
 From this directory:
 
@@ -64,7 +64,7 @@ All applications are available on the **same HTTPS hostname and port**. HTTP on 
 
 - Grocy creates its initial SQLite database automatically. Its upstream default login is `admin` / `admin`; change the password immediately.
 - webtrees opens its setup wizard. SQLite is the lowest-overhead choice for a small personal installation; the image also includes PDO MySQL for a separately managed MySQL/MariaDB server. Set its base URL to the exact public URL ending in `/webtrees`, without a trailing slash.
-- Open [OpenSpeedTest](https://github.com/openspeedtest/Speed-Test) from Applications and select Start to measure download speed, upload speed, and latency between your browser and this portal host. It uses the official image, needs no source checkout or data volume, and publishes no separate ports.
+- Open [OpenSpeedTest](https://github.com/openspeedtest/Speed-Test) from Applications and select Start to measure download speed, upload speed, and latency between your browser and this portal host. NGINX serves the local checkout through a read-only mount. It needs no data volume and publishes no separate ports.
 - Availability means the application's HTTP endpoint responds, including a login redirect or setup wizard. It does not imply that installation is complete or that a user is logged in.
 - New named volumes are used; existing data in the app checkouts is neither copied nor modified. Import existing data deliberately after backing it up.
 
@@ -255,9 +255,9 @@ docker compose build --pull grocy
 docker compose up -d --no-deps --wait grocy
 ```
 
-Replace `grocy` with `webtrees`, `ssacademy`, or `portal` as needed. Update the corresponding source checkout before rebuilding; the Dockerfiles build the local source, not a separate upstream release image. Back up data before upgrades because upstream schema migrations may prevent rolling back just the image. For reproducible releases, preserve each upstream dependency lockfile and pin image digests/source revisions in your release process. The portal's npm lockfile is included.
+Replace `grocy` with `webtrees`, `ssacademy`, or `portal` as needed. Update the corresponding source checkout before rebuilding; the Dockerfiles build the local source, not a separate upstream release image. Back up data before upgrades because upstream schema migrations may prevent rolling back just the image. The webtrees default branch can contain prerelease code; verify the checkout and test it separately before updating a deployment with existing data. For reproducible releases, preserve each upstream dependency lockfile and pin image digests/source revisions in your release process. The portal's npm lockfile is included.
 
-To update the official OpenSpeedTest image, run `docker compose pull openspeedtest` followed by `docker compose up -d --no-deps --wait openspeedtest`.
+Run `.\_repo_update.ps1` to update all three upstream app checkouts before rebuilding Grocy or webtrees. `.\update_docker.ps1` does not pull these checkouts. To update only OpenSpeedTest, run `git -C .\portal_app_repos\Speed-Test pull --ff-only` from the portal root, then reload the browser page. NGINX serves the checkout directly, so no rebuild or container restart is needed after a source-only update.
 
 Persistent volumes:
 

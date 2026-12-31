@@ -68,7 +68,7 @@ test('default applications use separate paths under the same hostname', async ()
   const apps = await loadApps(new URL('../config/apps.json', import.meta.url), {});
   assert.deepEqual(apps.map((entry) => entry.path), ['/grocy/', '/webtrees/', '/ssacademy/', '/openspeedtest/']);
   assert.deepEqual(apps.map((entry) => entry.source), [
-    'portal_apps/grocy/', 'portal_apps/webtrees/', 'portal_apps/ssAcademy/', 'https://github.com/openspeedtest/Speed-Test',
+    'portal_app_repos/grocy/', 'portal_app_repos/webtrees/', 'portal_apps/ssAcademy/', 'portal_app_repos/Speed-Test/',
   ]);
   assert.equal(apps[0].apiPath, '/grocy/api/');
   assert.equal('healthUrl' in publicApp(apps[0]), false);

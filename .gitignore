@@ -1,8 +1,8 @@
-/portal_apps/grocy/
-/portal_apps/webtrees/
+!.envexample
+
+/portal_app_repos/*
 .env
 .env.*
-!.envexample
 backups/
 certificates/
 *.log

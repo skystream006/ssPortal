@@ -10,7 +10,7 @@
     "icon": "shopping-basket",
     "color": "green",
     "runtime": "PHP 8.5 / SQLite",
-    "source": "portal_apps/grocy/"
+    "source": "portal_app_repos/grocy/"
   },
   {
     "id": "webtrees",
@@ -23,7 +23,7 @@
     "icon": "network",
     "color": "blue",
     "runtime": "PHP 8.5 / SQLite or MySQL",
-    "source": "portal_apps/webtrees/"
+    "source": "portal_app_repos/webtrees/"
   },
   {
     "id": "ssacademy",
@@ -49,6 +49,6 @@
     "icon": "gauge",
     "color": "pink",
     "runtime": "NGINX",
-    "source": "https://github.com/openspeedtest/Speed-Test"
+    "source": "portal_app_repos/Speed-Test/"
   }
 ]

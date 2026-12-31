@@ -74,8 +74,12 @@ test('direct LAN HTTP serves only OpenSpeedTest without a portal session', { ski
   assert.equal(page.status, 200);
   assert.match(page.body, /OpenSpeedTest/i);
   assert.equal((await lan('/openspeedtest/assets/css/app.css')).status, 200);
-  assert.equal((await lan('/openspeedtest/downloading', { method: 'HEAD' })).status, 200);
+  const download = await lan('/openspeedtest/downloading', { method: 'HEAD' });
+  assert.equal(download.status, 200);
+  assert.ok(Number(download.headers.get('content-length')) > 0);
+  assert.equal((await lan('/openspeedtest/upload', { method: 'OPTIONS' })).status, 200);
   assert.equal((await lan('/openspeedtest/upload', { method: 'POST', body: 'probe' })).status, 200);
+  assert.equal((await lan('/openspeedtest/.git/config')).status, 404);
   assert.equal((await lan('/grocy/')).status, 308);
   assert.equal((await lan('/openspeedtest/', { headers: { host: 'portal.example.test' } })).status, 308);
 });

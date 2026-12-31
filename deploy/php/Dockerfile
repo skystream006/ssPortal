@@ -16,29 +16,29 @@ CMD ["apache2-foreground"]
 FROM node:24-alpine AS grocy-assets
 WORKDIR /build
 RUN apk add --no-cache git
-COPY portal_apps/grocy/package*.json ./
+COPY portal_app_repos/grocy/package*.json ./
 RUN npm install --omit=dev --ignore-scripts --legacy-peer-deps --no-audit --no-fund
 
 FROM node:24-alpine AS webtrees-assets
 WORKDIR /build
-COPY portal_apps/webtrees/package*.json ./
+COPY portal_app_repos/webtrees/package*.json ./
 RUN npm install --no-audit --no-fund
-COPY portal_apps/webtrees/webpack.config.js ./
-COPY portal_apps/webtrees/resources ./resources
+COPY portal_app_repos/webtrees/webpack.config.mjs ./
+COPY portal_app_repos/webtrees/resources ./resources
 RUN npm run build
 
 FROM php-runtime AS grocy-source
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 WORKDIR /build
-COPY portal_apps/grocy/ ./
+COPY portal_app_repos/grocy/ ./
 RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress --no-scripts
 
 FROM php-runtime AS webtrees-source
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 WORKDIR /build
-COPY portal_apps/webtrees/ ./
+COPY portal_app_repos/webtrees/ ./
 RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress --no-scripts \
-    && php index.php dev:compile-po-files --no-interaction
+    && php index.php build:compile-po-files --no-interaction
 
 FROM php-runtime AS grocy
 COPY --from=grocy-source /build/ /var/www/grocy/
