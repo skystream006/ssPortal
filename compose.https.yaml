@@ -11,4 +11,5 @@ services:
 
   portal:
     environment:
+      HTTPS_MODE: public
       PASSKEY_ORIGIN: "https://${PASSKEY_RP_ID:?Set PASSKEY_RP_ID to your public hostname}"

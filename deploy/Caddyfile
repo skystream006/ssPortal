@@ -13,7 +13,10 @@
 
 http://:80 {
   header -Server
-  redir {$PUBLIC_ORIGIN:https://localhost:4125}{uri} 308
+  import /config/portal-lan.caddy
+  handle {
+    redir {$PUBLIC_ORIGIN:https://localhost:4125}{uri} 308
+  }
 }
 
 {$PORTAL_ADDRESS:https://localhost} {

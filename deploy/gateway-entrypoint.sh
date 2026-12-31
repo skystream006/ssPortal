@@ -38,8 +38,31 @@ fi
 
 printf '\n' > /config/portal-bind-global.caddy
 printf '\n' > /config/portal-bind.caddy
+printf '\n' > /config/portal-lan.caddy
+address="${DOCKER_BIND_ADDRESS:-127.0.0.1}"
+if [ "$mode" = local ]; then
+  case "$address" in
+    *[!0-9.]*) ;;
+    10.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|192.168.*)
+      cat > /config/portal-lan.caddy <<EOF
+@lan_speedtest {
+  host $address
+  remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+  path /openspeedtest /openspeedtest/*
+}
+handle @lan_speedtest {
+  route {
+    redir /openspeedtest /openspeedtest/?{query} 308
+    uri strip_prefix /openspeedtest
+    reverse_proxy openspeedtest:3000
+  }
+}
+EOF
+      ;;
+  esac
+fi
+
 if [ "$mode" = local ] && [ -z "$key" ]; then
-  address="${DOCKER_BIND_ADDRESS:-127.0.0.1}"
   address="${address#\[}"
   address="${address%\]}"
   case "$address" in

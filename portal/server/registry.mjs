@@ -1,4 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import { isIPv4 } from 'node:net';
+
+export function openSpeedTestLanUrl({ DOCKER_BIND_ADDRESS: address, WEB_API_PORT: port = '8080', HTTPS_MODE: mode = 'local' } = process.env) {
+  if (mode !== 'local' || !isIPv4(address ?? '') ||
+    !/^(?:10\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/.test(address) ||
+    !/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) return null;
+  return `http://${address}:${port}/openspeedtest/`;
+}
 
 export function validateApps(input) {
   if (!Array.isArray(input) || input.length > 50) {

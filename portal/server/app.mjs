@@ -4,7 +4,7 @@ import Fastify from 'fastify';
 import helmet from '@fastify/helmet';
 import fastifyStatic from '@fastify/static';
 import { createHealthMonitor } from './health.mjs';
-import { loadApps, publicApp } from './registry.mjs';
+import { loadApps, openSpeedTestLanUrl, publicApp } from './registry.mjs';
 import { createAuthStore } from './auth-store.mjs';
 import { readAuthConfig, registerAuth } from './auth.mjs';
 import { createOperations } from './operations.mjs';
@@ -22,6 +22,7 @@ export async function buildApp({
   operationFetchImpl = globalThis.fetch,
 } = {}) {
   const registry = apps ?? await loadApps(process.env.APPS_CONFIG ?? new URL('../config/apps.json', import.meta.url));
+  const lanUrl = openSpeedTestLanUrl();
   const server = Fastify({ logger, bodyLimit: 65_536, requestTimeout: 10_000, trustProxy: 1, ajv: { customOptions: { removeAdditional: false } } });
   const scheduler = createOperations({ operations, keyPath: operationKeyPath, logger: server.log, fetchImpl: operationFetchImpl });
   server.addHook('onReady', async () => scheduler.start());
@@ -64,7 +65,11 @@ export async function buildApp({
     reply.header('Cache-Control', 'no-store');
     const statuses = await monitor.checkAll(registry);
     return {
-      apps: registry.map((application, index) => ({ ...publicApp(application), health: statuses[index] })),
+      apps: registry.map((application, index) => ({
+        ...publicApp(application),
+        health: statuses[index],
+        ...(application.id === 'openspeedtest' && application.path === '/openspeedtest/' && lanUrl ? { lanUrl } : {}),
+      })),
       server: {
         version: '1.0.0',
         uptime: Math.floor(process.uptime()),

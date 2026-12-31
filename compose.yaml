@@ -57,6 +57,9 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       NODE_ENV: production
+      DOCKER_BIND_ADDRESS: "${DOCKER_BIND_ADDRESS:-127.0.0.1}"
+      WEB_API_PORT: "${WEB_API_PORT:-8080}"
+      HTTPS_MODE: "${HTTPS_MODE:-local}"
       AUTH_DB_PATH: /app/data/auth.sqlite
       OPERATIONS_KEY_PATH: /app/operations/operations.key
       PASSKEY_ORIGIN: "${PASSKEY_ORIGIN:-https://${PASSKEY_RP_ID:-localhost}:${HTTPS_WEB_PORT:-4125}}"

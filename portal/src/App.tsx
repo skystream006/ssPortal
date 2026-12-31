@@ -14,7 +14,7 @@ import { AccountSettings, UserAdministration } from './Account';
 type Health = { state: 'online' | 'offline' | 'degraded' | 'unchecked'; responseTime: number | null; checkedAt: string | null };
 type Application = {
   id: string; name: string; description: string; category: string; path: string;
-  apiPath: string | null; icon: string; color: string; runtime: string; source: string; health: Health;
+  apiPath: string | null; icon: string; color: string; runtime: string; source: string; health: Health; lanUrl?: string;
 };
 type Overview = { apps: Application[]; checkedAt: string; server: { version: string; uptime: number; memoryMb: number } };
 type Page = 'applications' | 'favorites' | 'services' | 'account' | 'users';
@@ -247,7 +247,10 @@ export function App() {
                 <div className="card-status"><Status health={application.health} /><code>{application.path}</code></div>
                 <div className="card-footer"><div className="card-tools"><IconButton label={`${favorites.includes(application.id) ? 'Unpin' : 'Pin'} ${application.name}`} active={favorites.includes(application.id)} onClick={() => toggleFavorite(application)}>
                   <Star size={18} fill={favorites.includes(application.id) ? 'currentColor' : 'none'} /></IconButton><span>{favorites.includes(application.id) ? 'Pinned' : application.runtime.split(' / ')[0]}</span></div>
-                  <a className="launch-link" href={application.path} target={preferences.newTab ? '_blank' : undefined} rel="noopener noreferrer" aria-label={`Open ${application.name}`}>Open app<ArrowUpRight size={17} /></a></div>
+                  <div className="card-launches">
+                    <a className="launch-link" href={application.path} target={preferences.newTab ? '_blank' : undefined} rel="noopener noreferrer" aria-label={`Open ${application.name}`}>Open app<ArrowUpRight size={17} /></a>
+                    {application.lanUrl && <a className="lan-link" href={application.lanUrl} target={preferences.newTab ? '_blank' : undefined} rel="noopener noreferrer">Open on LAN <span>(HTTP)</span></a>}
+                  </div></div>
               </article>)}</div>}
         </section>
       </> : <section className="services-section" aria-labelledby="services-heading"><div className="section-heading"><h2 id="services-heading"><span className="section-index">01</span>Application services</h2><span className="muted">{online} of {applications.length} reachable</span></div>

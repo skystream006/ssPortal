@@ -60,7 +60,7 @@ Trust the generated local CA as described under **HTTPS and Security**, then ope
 | ssAcademy | https://localhost:4125/ssacademy/ |
 | OpenSpeedTest | https://localhost:4125/openspeedtest/ |
 
-All applications use the **same HTTPS hostname and port**. HTTP on `WEB_API_PORT` redirects to that origin, preserving the path and query. Use one canonical hostname consistently, especially when completing webtrees setup. If an app was already installed under HTTP, update its configured public URL to HTTPS.
+All applications are available on the **same HTTPS hostname and port**. HTTP on `WEB_API_PORT` redirects to that origin, preserving the path and query, except for direct LAN access to OpenSpeedTest described below. Use one canonical hostname consistently, especially when completing webtrees setup. If an app was already installed under HTTP, update its configured public URL to HTTPS.
 
 - Grocy creates its initial SQLite database automatically. Its upstream default login is `admin` / `admin`; change the password immediately.
 - webtrees opens its setup wizard. SQLite is the lowest-overhead choice for a small personal installation; the image also includes PDO MySQL for a separately managed MySQL/MariaDB server. Set its base URL to the exact public URL ending in `/webtrees`, without a trailing slash.
@@ -71,6 +71,12 @@ All applications use the **same HTTPS hostname and port**. HTTP on `WEB_API_PORT
 The gateway binds to `127.0.0.1` by default. To choose ports or explicitly allow LAN access, copy `.envexample` to `.env` and set `WEB_API_PORT` (HTTP redirect), `HTTPS_WEB_PORT` (HTTPS), `PASSKEY_RP_ID` (hostname), and `DOCKER_BIND_ADDRESS`. Blank ports use 8080 and 4125; a blank hostname uses `localhost`. The two ports must differ. A bind address of `0.0.0.0` exposes the gateway to other machines; apply firewall rules and trust the certificate on those devices first. No app or Docker socket is exposed directly. Keep the hostname resolving to this server's reachable address using local DNS, a hosts entry, or correctly configured router forwarding; a public DNS name alone does not make a loopback listener reachable from another device.
 
 These names replace `PORTAL_BIND`, `PORTAL_PORT`, and `PORTAL_HOST`, respectively with `DOCKER_BIND_ADDRESS`, `WEB_API_PORT`, and `PASSKEY_RP_ID`. `POSTGRES_PASSWORD` is reserved for integrations and is unused by this SQLite-based stack.
+
+### OpenSpeedTest on the LAN
+
+With `HTTPS_MODE=local` and `DOCKER_BIND_ADDRESS` set to the server's specific private IPv4 address, the OpenSpeedTest card shows **Open on LAN (HTTP)**. With `WEB_API_PORT=3125`, LAN users can open or share `http://<server-lan-ip>:3125/openspeedtest/` without signing in. Use the IP address, not the portal hostname. The HTTPS app link still requires an approved portal session.
+
+The HTTP exception is off for public HTTPS, loopback, and wildcard bindings. The gateway checks the immediate peer's private IPv4 address; do not expose this port through a public reverse proxy or router port forwarding. Restrict it to your LAN in the host firewall, particularly if Docker or another intermediary rewrites client source addresses. Restart the gateway after changing its route configuration.
 
 ## Passkeys and Users
 
@@ -98,7 +104,7 @@ This console-authorized step prevents a first visitor from claiming administrato
 - Role/status changes invalidate existing sessions. Re-approving an account does not revive revoked sessions; the user must sign in again.
 - Sessions use random, server-side-hashed tokens in HttpOnly, SameSite=Strict cookies. HTTPS enables the Secure flag. They expire after `SESSION_DAYS` (30 by default).
 - Registration/login challenges are browser-bound, single-use, expire after five minutes, and require authenticator user verification. Mutation requests must match the configured origin; passkey endpoints are rate-limited.
-- The dashboard/API and every request under `/grocy/`, `/webtrees/`, and `/openspeedtest/` require an approved portal session. Grocy and webtrees still enforce their native accounts and permissions. This is a shared access gate, **not application-account SSO**.
+- The dashboard/API and HTTPS requests under `/grocy/`, `/webtrees/`, and `/openspeedtest/` require an approved portal session. Only the direct LAN HTTP OpenSpeedTest route is exempt. Grocy and webtrees still enforce their native accounts and permissions. This is a shared access gate, **not application-account SSO**.
 - Grocy/webtrees native API keys alone do not bypass the gateway; their APIs also require a portal session cookie. ssAcademy separately supports approved device tokens for JSON uploads and downloading owned imports by ID, without granting access to the other apps or portal administration.
 - Revocation blocks subsequent requests; it does not erase previously rendered browser content or terminate requests/streams already in flight.
 

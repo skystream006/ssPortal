@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import test from 'node:test';
 import { createHealthMonitor } from '../server/health.mjs';
-import { loadApps, publicApp, validateApps } from '../server/registry.mjs';
+import { loadApps, openSpeedTestLanUrl, publicApp, validateApps } from '../server/registry.mjs';
 
 const application = { id: 'grocy', healthUrl: 'http://grocy/grocy/' };
 
@@ -77,4 +77,13 @@ test('default applications use separate paths under the same hostname', async ()
     assert.throws(() => validateApps([{ ...apps[0], path }]), /same-origin/);
   }
   assert.throws(() => validateApps([{ ...apps[0], apiPath: '/api/grocy' }]), /inside/);
+});
+
+test('the OpenSpeedTest LAN link uses the private bind IP and configured HTTP port only in local mode', () => {
+  const config = { DOCKER_BIND_ADDRESS: '192.168.6.66', WEB_API_PORT: '3125' };
+  assert.equal(openSpeedTestLanUrl(config), 'http://192.168.6.66:3125/openspeedtest/');
+  assert.equal(openSpeedTestLanUrl({ ...config, HTTPS_MODE: 'public' }), null);
+  for (const address of ['127.0.0.1', '0.0.0.0', '192.0.2.10', '192.168.6.999', 'portal.example.com']) {
+    assert.equal(openSpeedTestLanUrl({ ...config, DOCKER_BIND_ADDRESS: address }), null);
+  }
 });

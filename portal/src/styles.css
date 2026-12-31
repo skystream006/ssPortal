@@ -104,7 +104,9 @@ h1 { font: 500 38px/1.2 'Space Grotesk Variable', sans-serif; overflow-wrap: any
 .card-tools { display: flex; align-items: center; gap: 5px; margin-left: -8px; }
 .card-tools > span { color: var(--muted); font-size: 10px; }
 .launch-link { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 11px; font-weight: 700; color: var(--accent); }
-.launch-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.card-launches { display: flex; flex-direction: column; align-items: flex-end; }
+.lan-link { position: relative; z-index: 2; padding-bottom: 8px; color: var(--accent); font-size: 11px; font-weight: 700; }
+.launch-link:hover, .lan-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .list-layout { grid-template-columns: 1fr; gap: 10px; }
 .list-layout .app-card { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(130px, 1fr) minmax(170px, .7fr); gap: 20px; align-items: center; padding: 18px 20px; border-top-width: 1px; border-left: 3px solid var(--app-color); }
 .list-layout .app-description { display: none; }

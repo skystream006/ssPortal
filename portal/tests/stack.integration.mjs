@@ -65,6 +65,21 @@ test('HTTP redirects preserve app paths and queries on the configured HTTPS orig
   assert.equal(response.headers.get('location'), `${new URL(origin).origin}/grocy/shoppinglist?probe=1`);
 });
 
+test('direct LAN HTTP serves only OpenSpeedTest without a portal session', { skip: !process.env.STACK_LAN_HTTP_URL }, async () => {
+  const lan = (path, options) => request(new URL(path, process.env.STACK_LAN_HTTP_URL), options);
+  const redirect = await lan('/openspeedtest?probe=1');
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get('location'), '/openspeedtest/?probe=1');
+  const page = await lan('/openspeedtest/');
+  assert.equal(page.status, 200);
+  assert.match(page.body, /OpenSpeedTest/i);
+  assert.equal((await lan('/openspeedtest/assets/css/app.css')).status, 200);
+  assert.equal((await lan('/openspeedtest/downloading', { method: 'HEAD' })).status, 200);
+  assert.equal((await lan('/openspeedtest/upload', { method: 'POST', body: 'probe' })).status, 200);
+  assert.equal((await lan('/grocy/')).status, 308);
+  assert.equal((await lan('/openspeedtest/', { headers: { host: 'portal.example.test' } })).status, 308);
+});
+
 test('direct HTTPS access to the bind IP redirects to the canonical hostname', { skip: !process.env.STACK_BIND_URL }, async () => {
   const response = await request(new URL('/grocy/shoppinglist?probe=1', process.env.STACK_BIND_URL));
   assert.equal(response.status, 308);

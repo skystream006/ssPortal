@@ -134,6 +134,26 @@ test('search, category filters, favorites, and layout persist correctly', async 
   await expect(page.getByRole('heading', { name: 'No favorites yet' })).toBeVisible();
 });
 
+test('the OpenSpeedTest LAN link is independently clickable in grid and list layouts', async ({ page, context }) => {
+  const url = 'http://192.168.6.66:3125/openspeedtest/';
+  await page.route('**/api/portal/apps', async (route) => {
+    const response = await route.fetch();
+    const overview = await response.json();
+    overview.apps.find((app: { id: string }) => app.id === 'openspeedtest').lanUrl = url;
+    await route.fulfill({ response, json: overview });
+  });
+  await context.route(url, (route) => route.fulfill({ body: 'LAN speed test' }));
+  await page.goto('/');
+  for (const layout of ['Grid view', 'List view']) {
+    await page.getByRole('button', { name: layout, exact: true }).click();
+    const popup = page.waitForEvent('popup');
+    await page.getByRole('link', { name: 'Open on LAN (HTTP)', exact: true }).click();
+    const opened = await popup;
+    await expect(opened).toHaveURL(url);
+    await opened.close();
+  }
+});
+
 test('all seven themes support light and dark modes, persist, and follow system changes', async ({ page }, testInfo) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Appearance settings' }).click();
