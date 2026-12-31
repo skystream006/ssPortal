@@ -34,7 +34,7 @@ try {
 	Invoke-DockerCommand -Arguments @('compose', 'config', '--quiet')
 	Invoke-DockerCommand -Arguments @('compose', 'build')
 	Invoke-DockerCommand -Arguments @('compose', 'up', '-d', '--no-build', '--wait', '--wait-timeout', '180')
-	Write-Host 'Update complete. The portal, gateway, Grocy, and webtrees are ready.'
+	Write-Host 'Update complete. The portal, gateway, and application services are ready.'
 } finally {
 	Pop-Location
 }

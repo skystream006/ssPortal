@@ -1,12 +1,12 @@
 # ssPortal
 
-A Dockerized, single-host application workspace for Grocy, webtrees, ssAcademy, and future HTTP applications. The portal includes passkey sign-in, user approval and administration, live availability, search, categories, per-user favorites, grid/list layouts, and seven themes with light, dark, and system modes.
+A Dockerized, single-host application workspace for Grocy, webtrees, ssAcademy, OpenSpeedTest, and future HTTP applications. The portal includes passkey sign-in, user approval and administration, live availability, search, categories, per-user favorites, grid/list layouts, and seven themes with light, dark, and system modes.
 
 The main app uses a metallic silver and electric-blue portal icon with Portal lettering larger than SS in the header, browser tab, and Apple touch shortcut. Its shared asset is `portal/public/icons/ssportal.png`.
 
 ## Architecture
 
-**Use one container per application behind one reverse proxy.** A hostname is a routing concern, not a container boundary. Caddy forwards requests by path, preserving the original hostname and path prefix.
+**Use one container per application behind one reverse proxy.** A hostname is a routing concern, not a container boundary. Caddy forwards requests by path, preserving the original hostname. The gateway strips the OpenSpeedTest prefix after checking the portal session because its official image serves the app at `/`.
 
 ```text
 Browser: https://localhost:4125
@@ -19,6 +19,7 @@ Browser: https://localhost:4125
              |     +-- api/         Grocy's own authenticated API
              +-- /webtrees/         webtrees: PHP 8.5 + Apache
              +-- /ssacademy/        Collection data viewer + JSON API + SQLite
+             +-- /openspeedtest/    OpenSpeedTest: NGINX
 ```
 
 | Component | Choice | Reason |
@@ -26,7 +27,7 @@ Browser: https://localhost:4125
 | Frontend | Preact, TypeScript, Vite | Small static bundle; no SSR server or frontend framework runtime needed |
 | Portal backend | Fastify on Node.js 24 LTS | Passkey/session APIs, bounded health checks, static-file serving |
 | Gateway | Caddy | HTTPS for every app, HTTP redirects, persistent local certificates or supplied certificates |
-| Applications | Separate source-built images | Independent upgrades, restarts, dependencies, and persistent storage |
+| Applications | Separate images | Independent upgrades, restarts, dependencies, and storage where needed |
 | Portal state | SQLite accounts/sessions; JSON app registry; browser preferences | Durable authentication without a separate database service |
 
 Containers share the host kernel, so separating apps does not incur VM-sized overhead. The PHP apps reuse a common cached runtime layer. A single combined container would save a little process overhead but couple dependency versions, upgrades, failures, permissions, and scaling. It is not the recommended structure here. Actual resource use depends on the hosted apps and workload.
@@ -47,6 +48,8 @@ docker compose up -d --build --wait --wait-timeout 180
 
 For subsequent updates, run `.\update_docker.ps1` without arguments. It pulls Git changes with `--ff-only`, validates the Compose configuration, builds the application images, and starts the full stack with a 180-second readiness timeout without removing volumes. Use `.\update_docker.ps1 -NoPull` to rebuild local changes without pulling. The script works in Windows PowerShell 5.1 and PowerShell 7 and does not create or modify `.env`.
 
+When adding OpenSpeedTest to an existing deployment, run `docker compose restart gateway` after the update so Caddy loads the new route.
+
 Trust the generated local CA as described under **HTTPS and Security**, then open the configured `PASSKEY_ORIGIN`. The defaults, with `PASSKEY_RP_ID` blank or set to `localhost`, are:
 
 | Application | URL |
@@ -55,11 +58,13 @@ Trust the generated local CA as described under **HTTPS and Security**, then ope
 | Grocy | https://localhost:4125/grocy/ |
 | webtrees | https://localhost:4125/webtrees/ |
 | ssAcademy | https://localhost:4125/ssacademy/ |
+| OpenSpeedTest | https://localhost:4125/openspeedtest/ |
 
 All applications use the **same HTTPS hostname and port**. HTTP on `WEB_API_PORT` redirects to that origin, preserving the path and query. Use one canonical hostname consistently, especially when completing webtrees setup. If an app was already installed under HTTP, update its configured public URL to HTTPS.
 
 - Grocy creates its initial SQLite database automatically. Its upstream default login is `admin` / `admin`; change the password immediately.
 - webtrees opens its setup wizard. SQLite is the lowest-overhead choice for a small personal installation; the image also includes PDO MySQL for a separately managed MySQL/MariaDB server. Set its base URL to the exact public URL ending in `/webtrees`, without a trailing slash.
+- Open [OpenSpeedTest](https://github.com/openspeedtest/Speed-Test) from Applications and select Start to measure download speed, upload speed, and latency between your browser and this portal host. It uses the official image, needs no source checkout or data volume, and publishes no separate ports.
 - Availability means the application's HTTP endpoint responds, including a login redirect or setup wizard. It does not imply that installation is complete or that a user is logged in.
 - New named volumes are used; existing data in the app checkouts is neither copied nor modified. Import existing data deliberately after backing it up.
 
@@ -93,7 +98,7 @@ This console-authorized step prevents a first visitor from claiming administrato
 - Role/status changes invalidate existing sessions. Re-approving an account does not revive revoked sessions; the user must sign in again.
 - Sessions use random, server-side-hashed tokens in HttpOnly, SameSite=Strict cookies. HTTPS enables the Secure flag. They expire after `SESSION_DAYS` (30 by default).
 - Registration/login challenges are browser-bound, single-use, expire after five minutes, and require authenticator user verification. Mutation requests must match the configured origin; passkey endpoints are rate-limited.
-- The dashboard/API and every request under `/grocy/` and `/webtrees/` require an approved portal session. All approved portal users have access to those launch paths, but the apps' native accounts and permissions still apply. This is a shared access gate, **not application-account SSO**.
+- The dashboard/API and every request under `/grocy/`, `/webtrees/`, and `/openspeedtest/` require an approved portal session. Grocy and webtrees still enforce their native accounts and permissions. This is a shared access gate, **not application-account SSO**.
 - Grocy/webtrees native API keys alone do not bypass the gateway; their APIs also require a portal session cookie. ssAcademy separately supports approved device tokens for JSON uploads and downloading owned imports by ID, without granting access to the other apps or portal administration.
 - Revocation blocks subsequent requests; it does not erase previously rendered browser content or terminate requests/streams already in flight.
 
@@ -229,7 +234,7 @@ Adding a catalog entry does **not** deploy an application. Complete these three 
    }
    ```
 
-Use `null` for `apiPath` when the app has no separate API, and `null` for `healthUrl` to disable probes. Icons: `shopping-basket`, `network`, `app-window`, `music`, `folder`. Colors: `green`, `blue`, `pink`, `amber`. The registry allows up to 50 unique top-level app prefixes; `/api/` and `/assets/` are reserved. Internal health URLs never appear in the public API.
+Use `null` for `apiPath` when the app has no separate API, and `null` for `healthUrl` to disable probes. Icons: `shopping-basket`, `network`, `app-window`, `music`, `folder`, `book-open`, `gauge`. Colors: `green`, `blue`, `pink`, `amber`. The registry allows up to 50 unique top-level app prefixes; `/api/` and `/assets/` are reserved. Internal health URLs never appear in the public API.
 
 Then build/start the new service and restart the gateway and portal. Caddy's admin API is disabled, so gateway route changes require a restart. Registry changes require a portal restart but no frontend rebuild.
 
@@ -245,6 +250,8 @@ docker compose up -d --no-deps --wait grocy
 ```
 
 Replace `grocy` with `webtrees`, `ssacademy`, or `portal` as needed. Update the corresponding source checkout before rebuilding; the Dockerfiles build the local source, not a separate upstream release image. Back up data before upgrades because upstream schema migrations may prevent rolling back just the image. For reproducible releases, preserve each upstream dependency lockfile and pin image digests/source revisions in your release process. The portal's npm lockfile is included.
+
+To update the official OpenSpeedTest image, run `docker compose pull openspeedtest` followed by `docker compose up -d --no-deps --wait openspeedtest`.
 
 Persistent volumes:
 

@@ -37,5 +37,18 @@
     "color": "amber",
     "runtime": "Node.js / SQLite",
     "source": "portal_apps/ssAcademy/"
+  },
+  {
+    "id": "openspeedtest",
+    "name": "OpenSpeedTest",
+    "description": "Measure download speed, upload speed, and latency to this portal.",
+    "category": "Networking",
+    "path": "/openspeedtest/",
+    "apiPath": null,
+    "healthUrl": "http://openspeedtest:3000/",
+    "icon": "gauge",
+    "color": "pink",
+    "runtime": "NGINX",
+    "source": "https://github.com/openspeedtest/Speed-Test"
   }
 ]

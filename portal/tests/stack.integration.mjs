@@ -82,7 +82,7 @@ test('one gateway serves the sign-in shell and exposes only public authenticatio
 });
 
 test('app navigation preserves its path and returns to portal sign-in without changing hostname', async () => {
-  for (const prefix of ['grocy', 'webtrees']) {
+  for (const prefix of ['grocy', 'webtrees', 'openspeedtest']) {
     const redirect = await get(`/${prefix}?probe=1`);
     assert.equal(redirect.status, 308);
     assert.equal(redirect.headers.get('location'), `/${prefix}/?probe=1`);
@@ -95,11 +95,14 @@ test('app navigation preserves its path and returns to portal sign-in without ch
 });
 
 test('app assets and APIs cannot bypass the portal session gate', async () => {
-  for (const path of ['/grocy/img/icon-32.png', '/grocy/packages/bootstrap/dist/css/bootstrap.min.css', '/webtrees/public/css/webtrees.min.css', '/webtrees/public/js/webtrees.min.js', '/grocy/api/system/info']) {
+  for (const path of ['/grocy/img/icon-32.png', '/grocy/packages/bootstrap/dist/css/bootstrap.min.css', '/webtrees/public/css/webtrees.min.css', '/webtrees/public/js/webtrees.min.js', '/grocy/api/system/info', '/openspeedtest/assets/css/app.css', '/openspeedtest/downloading']) {
     const response = await get(path);
     assert.equal(response.status, 401, path);
     assert.equal(response.json().code, 'SIGN_IN_REQUIRED');
   }
+  const upload = await get('/openspeedtest/upload', { method: 'POST', body: 'probe' });
+  assert.equal(upload.status, 401);
+  assert.equal(upload.json().code, 'SIGN_IN_REQUIRED');
 });
 
 test('private app data and portal configuration are not publicly served', async () => {

@@ -53,6 +53,11 @@ try {
 			}
 		}
 		$gateway = $config.services.gateway
+		$speedTest = $config.services.openspeedtest
+		if ($speedTest.PSObject.Properties['ports'] -or -not $speedTest.networks.PSObject.Properties['applications'] -or
+			-not $gateway.depends_on.PSObject.Properties['openspeedtest']) {
+			throw "$($case.Name): OpenSpeedTest must run on the application network behind the gateway"
+		}
 		if ($gateway.environment.DOCKER_BIND_ADDRESS -ne $case.Bind) {
 			throw "$($case.Name): bind address was not passed to gateway certificate configuration"
 		}

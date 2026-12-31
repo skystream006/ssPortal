@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
   Activity, AppWindow, ArrowDownAZ, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight,
-  CircleAlert, ExternalLink, Folder, Globe2, Grid2X2, Info, Layers3,
+  CircleAlert, ExternalLink, Folder, Gauge, Globe2, Grid2X2, Info, Layers3,
   LayoutGrid, List, LogOut, Monitor, Moon, Music2, Network, Palette, RefreshCw, RotateCcw,
   Search, Server, ShoppingBasket, Star, Sun, UserRound, Users, X,
 } from 'lucide-preact';
@@ -25,7 +25,7 @@ const pages = [
   { id: 'users' as const, name: 'Users', Icon: Users },
 ];
 const healthLabels = { online: 'Available', offline: 'Unavailable', degraded: 'Needs attention', unchecked: 'Not checked' };
-const icons = { 'shopping-basket': ShoppingBasket, network: Network, 'app-window': AppWindow, music: Music2, folder: Folder, 'book-open': BookOpen };
+const icons = { 'shopping-basket': ShoppingBasket, network: Network, 'app-window': AppWindow, music: Music2, folder: Folder, 'book-open': BookOpen, gauge: Gauge };
 const currentPage = (): Page => location.hash === '#account' ? 'account' : pages.find((page) => `#${page.id}` === location.hash)?.id ?? 'applications';
 
 function AppIcon({ application, small = false }: { application: Application; small?: boolean }) {

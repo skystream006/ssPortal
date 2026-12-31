@@ -15,6 +15,7 @@ export default defineConfig({
       '/api/portal': `http://127.0.0.1:${process.env.PORT ?? 3000}`,
       '/grocy': process.env.APP_GATEWAY_URL ?? 'http://127.0.0.1:8080',
       '/webtrees': process.env.APP_GATEWAY_URL ?? 'http://127.0.0.1:8080',
+      '/openspeedtest': process.env.APP_GATEWAY_URL ?? 'http://127.0.0.1:8080',
     },
   },
 });

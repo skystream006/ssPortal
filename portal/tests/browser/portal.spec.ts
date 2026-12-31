@@ -60,7 +60,7 @@ test('recently opened is removed and app launches no longer record history', asy
     expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(previous);
   }
   await page.getByRole('link', { name: 'Applications', exact: true }).click();
-  await expect(page.locator('.app-card')).toHaveCount(3);
+  await expect(page.locator('.app-card')).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('applications-no-recent.png'), fullPage: true, animations: 'disabled' });
 });
@@ -70,14 +70,14 @@ test('metrics are hidden only on the Applications tab', async ({ page }, testInf
   await expect(page.getByRole('heading', { name: 'Application library.', level: 1 })).toBeVisible();
   const summary = page.getByRole('region', { name: 'Workspace summary' });
   await expect(summary).toHaveCount(0);
-  await expect(page.locator('.app-card')).toHaveCount(3);
+  await expect(page.locator('.app-card')).toHaveCount(4);
   for (const name of ['Favorites', 'Services']) {
     await page.getByRole('link', { name, exact: true }).click();
     await expect(summary).toBeVisible();
   }
   await page.getByRole('link', { name: 'Applications', exact: true }).click();
   await expect(summary).toHaveCount(0);
-  await expect(page.locator('.app-card')).toHaveCount(3);
+  await expect(page.locator('.app-card')).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('applications-no-metrics.png'), fullPage: true, animations: 'disabled' });
 });
@@ -88,10 +88,11 @@ test('renders real app assets and same-host paths without page overflow or JavaS
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Application library.', level: 1 })).toBeVisible();
-  await expect(page.locator('.app-card')).toHaveCount(3);
+  await expect(page.locator('.app-card')).toHaveCount(4);
   await expect(page.getByRole('link', { name: 'Open Grocy', exact: true })).toHaveAttribute('href', '/grocy/');
   await expect(page.getByRole('link', { name: 'Open webtrees', exact: true })).toHaveAttribute('href', '/webtrees/');
   await expect(page.getByRole('link', { name: 'Open ssAcademy', exact: true })).toHaveAttribute('href', '/ssacademy/');
+  await expect(page.getByRole('link', { name: 'Open OpenSpeedTest', exact: true })).toHaveAttribute('href', '/openspeedtest/');
   const academyIcon = page.locator('.app-card').filter({ has: page.getByRole('heading', { name: 'ssAcademy', exact: true }) }).locator('.app-icon img');
   await expect(academyIcon).toHaveAttribute('src', '/icons/ssacademy.png');
   await expect(academyIcon).toHaveJSProperty('naturalWidth', 256);
@@ -114,7 +115,7 @@ test('renders real app assets and same-host paths without page overflow or JavaS
 
 test('search, category filters, favorites, and layout persist correctly', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.app-card')).toHaveCount(3);
+  await expect(page.locator('.app-card')).toHaveCount(4);
   await page.getByRole('searchbox', { name: 'Search applications' }).fill('groceries');
   await expect(page.locator('.app-card')).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Grocy', exact: true })).toBeVisible();
@@ -190,6 +191,6 @@ test('failed API requests show a recoverable error and malformed preferences do 
   await expect(page.getByRole('alert')).toContainText('Unable to refresh application status');
   await page.unroute('**/api/portal/apps');
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await expect(page.locator('.app-card')).toHaveCount(3);
+  await expect(page.locator('.app-card')).toHaveCount(4);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

@@ -18,7 +18,9 @@ http://:80 {
 
 {$PORTAL_ADDRESS:https://localhost} {
   import /config/portal-tls.caddy
-  encode zstd gzip
+  # Measure the transfer itself, not the gateway's compression rate.
+  @compressible not path /openspeedtest/downloading /openspeedtest/upload
+  encode @compressible zstd gzip
   header -Server
 
   @grocy_root path /grocy
@@ -29,6 +31,9 @@ http://:80 {
 
   @ssacademy_root path /ssacademy
   redir @ssacademy_root /ssacademy/?{query} 308
+
+  @openspeedtest_root path /openspeedtest
+  redir @openspeedtest_root /openspeedtest/?{query} 308
 
   handle /healthz {
     respond "ok" 200
@@ -50,6 +55,14 @@ http://:80 {
 
   handle /ssacademy/* {
     reverse_proxy ssacademy:3100
+  }
+
+  handle /openspeedtest/* {
+    route {
+      import portal_session
+      uri strip_prefix /openspeedtest
+      reverse_proxy openspeedtest:3000
+    }
   }
 
   handle {
